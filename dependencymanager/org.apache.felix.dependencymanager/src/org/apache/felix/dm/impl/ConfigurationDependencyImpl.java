@@ -25,6 +25,8 @@ import java.util.Dictionary;
 import java.util.Hashtable;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 import org.apache.felix.dm.Component;
@@ -60,6 +62,10 @@ public class ConfigurationDependencyImpl extends AbstractDependency<Configuratio
 	private volatile boolean m_needsInstance = true;
 	private volatile boolean m_optional;
 	private volatile boolean m_needsInstanceCalled;
+	// For a scoped copy only: the prototype component dependency from which the configuration is inherited.
+	private volatile ConfigurationDependencyImpl m_source;
+	// The started scoped copies which inherit our configuration.
+	private final Set<ConfigurationDependencyImpl> m_scopedCopies = ConcurrentHashMap.newKeySet();
 
     public ConfigurationDependencyImpl() {
         this(null, null);
@@ -97,6 +103,16 @@ public class ConfigurationDependencyImpl extends AbstractDependency<Configuratio
 	@Override
 	public DependencyContext createCopy() {
 	    return new ConfigurationDependencyImpl(this);
+	}
+
+	/**
+	 * Creates a copy for an instance of a scoped (prototype/bundle) component. The copy is not registered in
+	 * ConfigurationAdmin: it synchronously inherits our current configuration when started, and then our updates.
+	 */
+	ConfigurationDependencyImpl createScopedCopy() {
+	    ConfigurationDependencyImpl copy = new ConfigurationDependencyImpl(this);
+	    copy.m_source = this;
+	    return copy;
 	}
 
 	/**
@@ -191,6 +207,12 @@ public class ConfigurationDependencyImpl extends AbstractDependency<Configuratio
     
     @Override
     public void start() {
+        if (m_source != null) {
+            super.start();
+            m_source.m_scopedCopies.add(this); // must be done before reading the source settings, to not miss an update
+            inheritSettings();
+            return;
+        }
         BundleContext context = m_component.getBundleContext();
         if (context != null) { // If null, we are in a test environment
 	        Properties props = new Properties();
@@ -210,6 +232,9 @@ public class ConfigurationDependencyImpl extends AbstractDependency<Configuratio
 
     @Override
     public void stop() {
+        if (m_source != null) {
+            m_source.m_scopedCopies.remove(this);
+        }
         if (m_registration != null) {
             try {
                 m_registration.unregister();
@@ -335,6 +360,29 @@ public class ConfigurationDependencyImpl extends AbstractDependency<Configuratio
             // (including our configuration dependency).
             m_component.handleEvent(this, EventType.REMOVED, new ConfigurationEventImpl(m_pid, oldSettings));
         }
+
+        // Let the live instances of a scoped component inherit the new settings (only the prototype dependency has scoped copies).
+        m_scopedCopies.forEach(ConfigurationDependencyImpl::inheritSettings);
+    }
+
+    /**
+     * Applies the latest source settings to this scoped copy. Always reading the latest settings from our component
+     * executor ensures that we never miss an update, or go back to an older one.
+     * This method may be called twice for the same settings (by start(), and by a concurrent update of the source):
+     * they are then applied only once.
+     * Lost settings are ignored: the source component then unregisters its service, which stops our component.
+     */
+    private void inheritSettings() {
+        m_component.getExecutor().execute(() -> {
+            Dictionary<String, Object> settings = m_source.m_settings;
+            if (settings != null && settings != m_settings) {
+                try {
+                    doUpdated(settings);
+                } catch (Throwable err) {
+                    logConfigurationException(err);
+                }
+            }
+        });
     }
 
     @Override
