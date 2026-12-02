@@ -86,6 +86,7 @@ public class FELIX6893_DispatchExecutorReentrancyTest {
             Assert.assertTrue("reentrant task was deferred instead of being executed inline", reentrantTaskRunInline.get());
         } finally {
             pool.shutdownNow();
+            Assert.assertTrue("threadpool did not terminate", pool.awaitTermination(TIMEOUT, TimeUnit.SECONDS));
         }
     }
 
