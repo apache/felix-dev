@@ -636,6 +636,14 @@ class StatefulResolver
 
             fireResolvedEvents(wireMap);
         }
+        else if (revision.getWiring() != null)
+        {
+            // Another thread may have just completed the dynamic import of this
+            // package (FELIX-6879), in which case isAllowedDynamicImport() above
+            // returns false. Return the existing provider instead of failing.
+            provider = ((BundleWiringImpl) revision.getWiring())
+                .getImportedPackageSource(pkgName);
+        }
 
         return provider;
     }
