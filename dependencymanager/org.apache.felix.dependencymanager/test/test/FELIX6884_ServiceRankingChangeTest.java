@@ -111,6 +111,118 @@ public class FELIX6884_ServiceRankingChangeTest {
         }
     }
 
+    /**
+     * A service reference whose service.ranking property is returned as is, whatever its type.
+     */
+    static class RawRankingReference extends RankedReference {
+        final Object m_rawRanking;
+
+        RawRankingReference(long id, Object rawRanking) {
+            super(id, 0);
+            m_rawRanking = rawRanking;
+        }
+
+        @Override
+        public Object getProperty(String key) {
+            return Constants.SERVICE_RANKING.equals(key) ? m_rawRanking : super.getProperty(key);
+        }
+    }
+
+    private static ComponentContext context() {
+        BundleContext bc = mock(BundleContext.class);
+        ComponentContext ctx = mock(ComponentContext.class);
+        when(ctx.getBundleContext()).thenReturn(bc);
+        when(bc.getService(any(ServiceReference.class))).thenReturn(new Object());
+        return ctx;
+    }
+
+    private static ServiceEventImpl event(ComponentContext ctx, ServiceReference<?> ref) {
+        return new ServiceEventImpl(ctx, ref, new Object());
+    }
+
+    @Test
+    public void compareToFollowsServiceReferenceOrdering() {
+        ComponentContext ctx = context();
+        ServiceEventImpl id1rank0 = event(ctx, new RankedReference(1, 0));
+        ServiceEventImpl id2rank0 = event(ctx, new RankedReference(2, 0));
+        ServiceEventImpl id3rank5 = event(ctx, new RankedReference(3, 5));
+        ServiceEventImpl id4rankMinus5 = event(ctx, new RankedReference(4, -5));
+
+        // Same service.
+        Assert.assertEquals(0, id1rank0.compareTo(id1rank0));
+        Assert.assertEquals(0, id1rank0.compareTo(event(ctx, new RankedReference(1, 0))));
+
+        // Higher ranking is greater, whatever the service id.
+        Assert.assertEquals(1, id3rank5.compareTo(id1rank0));
+        Assert.assertEquals(-1, id1rank0.compareTo(id3rank5));
+        Assert.assertEquals(-1, id4rankMinus5.compareTo(id2rank0));
+        Assert.assertEquals(1, id2rank0.compareTo(id4rankMinus5));
+
+        // Same ranking: lower service id (older service) is greater.
+        Assert.assertEquals(1, id1rank0.compareTo(id2rank0));
+        Assert.assertEquals(-1, id2rank0.compareTo(id1rank0));
+    }
+
+    @Test
+    public void missingOrNonIntegerRankingCountsAsZero() {
+        ComponentContext ctx = context();
+        ServiceEventImpl id1rank0 = event(ctx, new RankedReference(1, 0));
+        ServiceEventImpl id2noRank = event(ctx, new RawRankingReference(2, null));
+        ServiceEventImpl id3longRank = event(ctx, new RawRankingReference(3, 10L));
+        ServiceEventImpl id4stringRank = event(ctx, new RawRankingReference(4, "10"));
+
+        // All rankings count as 0, so the lower service id is greater.
+        Assert.assertEquals(1, id1rank0.compareTo(id2noRank));
+        Assert.assertEquals(-1, id2noRank.compareTo(id1rank0));
+        Assert.assertEquals(1, id2noRank.compareTo(id3longRank));
+        Assert.assertEquals(-1, id3longRank.compareTo(id2noRank));
+        Assert.assertEquals(1, id3longRank.compareTo(id4stringRank));
+        Assert.assertEquals(-1, id4stringRank.compareTo(id3longRank));
+    }
+
+    @Test
+    public void highestRankingThenOldestServiceIsSelected() {
+        ComponentContext ctx = context();
+        SimpleServiceDependency d = new SimpleServiceDependency();
+        d.setRequired(true);
+        ComponentImpl c = new ComponentImpl();
+        c.setImplementation(new Object());
+        c.add(d);
+        c.start();
+
+        RankedReference refA = new RankedReference(1, 0);
+        ServiceEventImpl a = event(ctx, refA);
+        ServiceEventImpl b = event(ctx, new RankedReference(2, 0));
+        ServiceEventImpl highRank = event(ctx, new RankedReference(3, 5));
+
+        // Same ranking: the oldest service (lowest service id) is selected.
+        d.add(b);
+        d.add(a);
+        Assert.assertSame(a, c.getDependencyEvent(d));
+
+        // A higher ranked service wins, even if it is younger.
+        d.add(highRank);
+        Assert.assertSame(highRank, c.getDependencyEvent(d));
+
+        // A's ranking changes and becomes the highest.
+        refA.m_ranking = 10;
+        d.change(a);
+        Assert.assertSame(a, c.getDependencyEvent(d));
+
+        // A's ranking drops below the others.
+        refA.m_ranking = -10;
+        d.change(a);
+        Assert.assertSame(highRank, c.getDependencyEvent(d));
+
+        d.remove(highRank);
+        Assert.assertSame(b, c.getDependencyEvent(d));
+
+        d.remove(b);
+        d.remove(a);
+        Assert.assertNull(c.getDependencyEvent(d));
+        c.stop();
+    }
+
     @Test
     public void requiredDependencyIsUnavailableAfterRankingChangeAndRemoval() {
         BundleContext bc = mock(BundleContext.class);

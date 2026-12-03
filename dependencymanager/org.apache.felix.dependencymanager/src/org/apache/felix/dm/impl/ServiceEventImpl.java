@@ -202,12 +202,16 @@ public class ServiceEventImpl extends Event {
     public int compareTo(Event b) {
         // Same ordering as ServiceReference.compareTo, but based on the snapshot taken at creation/refresh time.
         ServiceEventImpl other = (ServiceEventImpl) b;
+        if (m_serviceId == other.m_serviceId) {
+            return 0; // same service
+        }
         if (m_ranking != other.m_ranking) {
             return m_ranking < other.m_ranking ? -1 : 1;
         }
-        return Long.compare(other.m_serviceId, m_serviceId);
+        // If ranks are equal, then sort by service id in descending order.
+        return m_serviceId < other.m_serviceId ? 1 : -1;
     }
-        
+
     @Override
     public String toString() {
     	return getEvent().toString();
