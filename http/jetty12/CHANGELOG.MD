@@ -10,6 +10,7 @@ All notable changes to the `org.apache.felix.http.jetty12` bundle are documented
 
 ### Changed
 
+- Updated embedded Jetty to **12.1.16** (was 12.1.15). ([FELIX-6897](https://issues.apache.org/jira/browse/FELIX-6897))
 - Updated embedded Jetty to **12.1.15** (was 12.1.14). ([FELIX-6878](https://issues.apache.org/jira/browse/FELIX-6878))
 - Updated embedded Jetty to **12.1.14** (was 12.1.13). ([FELIX-6867](https://issues.apache.org/jira/browse/FELIX-6867))
 - Updated embedded Jetty to **12.1.13** (was 12.1.12). ([FELIX-6860](https://issues.apache.org/jira/browse/FELIX-6860))
