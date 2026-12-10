@@ -154,14 +154,20 @@ public final class Dispatcher
 		        }
 		        catch ( final Exception e)
 		        {
+                    if ( wrappedResponse.isCommitted() )
+                    {
+                        // The status and part of the body have already been sent, so the error
+                        // cannot be reported to the client anymore. Let the exception reach the
+                        // container: it aborts the response instead of completing it normally,
+                        // which tells the client that the response is incomplete. The container
+                        // also logs the exception.
+                        throw e;
+                    }
 		            SystemLogger.error("Exception while processing request to " + requestURI, e);
 		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION, e);
 		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION_TYPE, e.getClass().getName());
 
-                    if ( !wrappedResponse.isCommitted() )
-                    {
-                        wrappedResponse.sendError(500);
-                    }
+                    wrappedResponse.sendError(500);
 		        }
 		        finally
 		        {
