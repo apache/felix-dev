@@ -294,6 +294,14 @@
     </build>
 
     <dependencies>
+        <!-- Servlet API 4 used by the embedded http.base classes when a request is dispatched;
+             declared before javax.servlet-api so that tests run against it -->
+        <dependency>
+            <groupId>org.apache.felix</groupId>
+            <artifactId>org.apache.felix.http.servlet-api</artifactId>
+            <version>2.0.0</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>javax.servlet</groupId>
             <artifactId>javax.servlet-api</artifactId>
