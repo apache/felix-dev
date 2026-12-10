@@ -136,7 +136,6 @@ public class JettyServiceStopTest {
 
         final Hashtable<String, Object> props = new Hashtable<>();
         props.put(JettyConfig.HTTP_PORT, port);
-        props.put(JettyConfig.FELIX_JETTY_STATISTICS_HANDLER_ENABLE, true);
         props.put(JettyConfig.FELIX_JETTY_STOP_TIMEOUT, 10000L);
 
         jetty = new JettyService(context, controller, props);
@@ -152,7 +151,7 @@ public class JettyServiceStopTest {
 
     @Test
     public void inFlightRequestCompletesBeforeUnregisterOnStop() throws Exception {
-        final Future<byte[]> response = executor.submit(this::get);
+        final Future<byte[]> response = executor.submit(() -> get(false));
         assertTrue("request did not start", requestStarted.await(10, TimeUnit.SECONDS));
 
         final Future<?> stopping = executor.submit(() -> {
@@ -174,7 +173,7 @@ public class JettyServiceStopTest {
         assertTrue("framework shutdown listener must be synchronous",
                 listener instanceof SynchronousBundleListener);
 
-        final Future<byte[]> response = executor.submit(this::get);
+        final Future<byte[]> response = executor.submit(() -> get(true));
         assertTrue("request did not start", requestStarted.await(10, TimeUnit.SECONDS));
 
         // the framework delivers STOPPING for the system bundle before it stops any other bundle
@@ -195,17 +194,39 @@ public class JettyServiceStopTest {
         }
     }
 
+    /**
+     * Releases the request once Jetty refuses new connections. Jetty closes its
+     * connector at the start of a graceful stop, so the stop is then waiting for
+     * the request.
+     */
     private void releaseAfterStopBegins() throws InterruptedException {
-        // give the stop a moment to reach the point where it waits for the request
-        Thread.sleep(500);
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (acceptsConnections()) {
+            assertTrue("Jetty did not start to stop", System.nanoTime() < deadline);
+            Thread.sleep(10);
+        }
+        assertFalse("request completed before it was released", requestCompleted.get());
         releaseRequest.countDown();
     }
 
-    private byte[] get() throws IOException {
+    private boolean acceptsConnections() {
+        try (Socket s = new Socket("localhost", port)) {
+            return true;
+        } catch (final IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Sends a GET and reads until the server closes the connection. Without
+     * {@code Connection: close} the server has to close the keep-alive
+     * connection itself after the response.
+     */
+    private byte[] get(final boolean keepAlive) throws IOException {
         try (Socket s = new Socket("localhost", port)) {
             s.setSoTimeout(20000);
             final OutputStream out = s.getOutputStream();
-            out.write(("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            out.write(("GET / HTTP/1.1\r\nHost: localhost\r\n" + (keepAlive ? "" : "Connection: close\r\n") + "\r\n")
                     .getBytes(StandardCharsets.ISO_8859_1));
             out.flush();
             final InputStream in = s.getInputStream();

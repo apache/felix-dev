@@ -265,12 +265,9 @@ public final class JettyService
     {
         if (this.server != null)
         {
-            this.controller.getEventDispatcher().setActive(false);
-
             // Stop the server first: Jetty stops accepting connections and, if
-            // a stop timeout and the statistics handler are configured, waits for
-            // active requests to complete. Only then remove the servlets those
-            // requests are using.
+            // a stop timeout is configured, waits for active requests to
+            // complete. Only then remove the servlets those requests are using.
             try
             {
                 this.server.stop();
@@ -281,6 +278,7 @@ public final class JettyService
                 SystemLogger.LOGGER.error("Exception while stopping Jetty", e);
             }
             this.server = null;
+            this.controller.getEventDispatcher().setActive(false);
 
             try
             {
