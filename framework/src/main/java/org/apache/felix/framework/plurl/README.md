@@ -63,6 +63,7 @@ portal, so neither a release nor a snapshot is currently resolvable.
 
 Once a release exists, this directory should be deleted and replaced by a dependency
 on the published artifact, embedded into the framework bundle as a private package.
+This is tracked in https://issues.apache.org/jira/browse/FELIX-6901.
 
 ## Why the framework uses this
 
