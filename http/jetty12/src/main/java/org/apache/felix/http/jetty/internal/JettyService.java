@@ -113,7 +113,11 @@ public final class JettyService
         }
     };
 
-    /** Set once the framework is shutting down; Jetty is not started again after that. */
+    /**
+     * Set once the framework is shutting down; Jetty is not started again after that.
+     * Guarded by this object's lock; every path that starts Jetty must check it, which
+     * {@link #startJetty()} does.
+     */
     private boolean frameworkStopping;
 
     /**
@@ -207,6 +211,8 @@ public final class JettyService
         }
 
         // FELIX-4422: stop Jetty synchronously...
+        // If frameworkStopping() is already stopping Jetty, this waits for it to complete,
+        // which takes up to the configured stop timeout
         stopJetty();
     }
 
