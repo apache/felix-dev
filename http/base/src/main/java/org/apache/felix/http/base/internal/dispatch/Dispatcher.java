@@ -177,13 +177,12 @@ public final class Dispatcher
                         // also logs the exception.
                         throw ex;
                     }
-                    Exception e = ex;
-                    if ( e instanceof ServletExceptionWrapper ) {
-                        e = ((ServletExceptionWrapper)e).getException();
-                    }
-		            SystemLogger.LOGGER.error("Exception while processing request to " + requestURI, e);
-		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION, e);
-		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION_TYPE, e.getClass());
+                    final Exception unwrapped = ex instanceof ServletExceptionWrapper
+                            ? ((ServletExceptionWrapper)ex).getException()
+                            : ex;
+		            SystemLogger.LOGGER.error("Exception while processing request to " + requestURI, unwrapped);
+		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION, unwrapped);
+		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION_TYPE, unwrapped.getClass());
 
                     wrappedResponse.sendError(500);
 		        }

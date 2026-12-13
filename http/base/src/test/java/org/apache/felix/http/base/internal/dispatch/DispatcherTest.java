@@ -37,11 +37,13 @@ import org.apache.felix.http.base.internal.registry.HandlerRegistry;
 import org.apache.felix.http.base.internal.registry.PathResolution;
 import org.apache.felix.http.base.internal.runtime.ServletInfo;
 import org.apache.felix.http.base.internal.whiteboard.WhiteboardManager;
+import org.apache.felix.http.jakartawrappers.ServletExceptionWrapper;
 import org.junit.Before;
 import org.junit.Test;
 import org.osgi.service.servlet.whiteboard.Preprocessor;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
@@ -103,6 +105,20 @@ public class DispatcherTest
 
         dispatcher.dispatch(request, response);
 
+        verify(response).sendError(500, null);
+    }
+
+    @Test
+    public void wrappedServletExceptionBeforeResponseIsCommittedIsUnwrapped() throws Exception
+    {
+        final javax.servlet.ServletException original = new javax.servlet.ServletException("failure");
+        when(response.isCommitted()).thenReturn(false);
+        doThrow(new ServletExceptionWrapper(original)).when(servletHandler).handle(any(ServletRequest.class), any(ServletResponse.class));
+
+        dispatcher.dispatch(request, response);
+
+        verify(request).setAttribute(RequestDispatcher.ERROR_EXCEPTION, original);
+        verify(request).setAttribute(RequestDispatcher.ERROR_EXCEPTION_TYPE, javax.servlet.ServletException.class);
         verify(response).sendError(500, null);
     }
 
