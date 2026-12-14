@@ -247,7 +247,7 @@ public final class JettyService
      */
     private synchronized void frameworkStopping() {
         this.frameworkStopping = true;
-        SystemLogger.LOGGER.info("Framework is stopping, stopping Jetty");
+        SystemLogger.LOGGER.debug("Framework is stopping, stopping Jetty");
         stopJetty();
     }
 
