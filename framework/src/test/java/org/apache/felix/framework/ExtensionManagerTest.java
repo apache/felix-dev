@@ -39,10 +39,12 @@ import java.io.OutputStream;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 import java.util.zip.ZipEntry;
+import org.osgi.framework.Bundle;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -201,13 +203,62 @@ class ExtensionManagerTest {
         String versionString;
         if (version.getMajor() < 9)
         {
-            versionString = String.format("0.0.0.JavaSE_001_%03d", version.getMinor() > 6 ? version.getMinor() : 6);
+            versionString = String.format(Locale.ROOT, "0.0.0.JavaSE_001_%03d", version.getMinor() > 6 ? version.getMinor() : 6);
         }
         else
         {
-            versionString = String.format("0.0.0.JavaSE_%03d", version.getMajor());
+            versionString = String.format(Locale.ROOT, "0.0.0.JavaSE_%03d", version.getMajor());
         }
         assertThat(framework.getHeaders().get(Constants.EXPORT_PACKAGE)).contains("java.lang; version=\"" + versionString + "\"");
+    }
+
+    @Test
+    void systemBundleOnNonLatinLocale() throws Exception
+    {
+        Locale oldDefaultLocale = Locale.getDefault();
+
+        try {
+            // Use arabic locale to check if the system bundle names can be
+            // parsed on non-latin locales.
+            // The ExtensionManager creates a list of packages that are provided
+            // by the runtime enviornment (i.e.FRAMEWORK_SYSTEMPACKAGES). The
+            // Java version is used for the version of the exported packages.
+            // The framework assumes that version parts are a subset of ascii,
+            // which might not be true if number formatting uses a locale with
+            // non-latin numbering.
+            Locale.setDefault(Locale.forLanguageTag("ar-SA"));
+
+            File cacheDir = new File(testDir, "cache");
+            cacheDir.mkdirs();
+            String cache = cacheDir.getAbsolutePath();
+
+            Map<String, Object> params = new HashMap<>();
+            params.put("felix.cache.profiledir", cache);
+            params.put("felix.cache.dir", cache);
+            params.put(Constants.FRAMEWORK_STORAGE, cache);
+
+            Framework framework = new Felix(params);
+            framework.init();
+            framework.start();
+
+            try {
+                File ebf = createBundleWithJavaSECapabilityRequirement();
+
+                // Check that the bundle that requires the capability
+                // osgi.ee=JavaSE and version=1.8 can be loaded. Raises a
+                // BundleException if start() fails.
+                Bundle b = framework.getBundleContext().installBundle(
+                        ebf.toURI().toURL().toExternalForm());
+                b.start();
+
+            } finally {
+                framework.stop();
+            }
+
+            framework.waitForStop(10000);
+        } finally {
+            Locale.setDefault(oldDefaultLocale);
+        }
     }
 
     private File createExtensionBundle() throws IOException {
@@ -230,6 +281,21 @@ class ExtensionManagerTest {
 
         is.close();
         os.close();
+        return f;
+    }
+
+    private File createBundleWithJavaSECapabilityRequirement() throws IOException {
+        File f = File.createTempFile("felix-bundle" + counter++, ".jar", testDir);
+
+        Manifest mf = new Manifest();
+        mf.getMainAttributes().putValue("Manifest-Version", "1.0");
+        mf.getMainAttributes().putValue(Constants.BUNDLE_SYMBOLICNAME, "demo-bundle");
+        mf.getMainAttributes().putValue(Constants.BUNDLE_VERSION, "1.2.3");
+        mf.getMainAttributes().putValue(Constants.BUNDLE_MANIFESTVERSION, "2");
+        mf.getMainAttributes().putValue("Require-Capability", "osgi.ee;filter:=\"(&(osgi.ee=JavaSE)(version=1.8))\"");
+        JarOutputStream os = new JarOutputStream(new FileOutputStream(f), mf);
+        os.close();
+
         return f;
     }
 

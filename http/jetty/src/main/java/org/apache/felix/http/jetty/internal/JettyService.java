@@ -57,10 +57,12 @@ import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.eclipse.jetty.util.thread.ThreadPool;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
+import org.osgi.framework.BundleEvent;
 import org.osgi.framework.Constants;
 import org.osgi.framework.InvalidSyntaxException;
 import org.osgi.framework.ServiceFactory;
 import org.osgi.framework.ServiceRegistration;
+import org.osgi.framework.SynchronousBundleListener;
 import org.osgi.service.http.runtime.HttpServiceRuntimeConstants;
 
 import jakarta.servlet.SessionCookieConfig;
@@ -89,6 +91,21 @@ public final class JettyService
     private final boolean registerManagedService;
     private final String jettyVersion;
     private final boolean immediatelyStartJetty;
+
+    /** Stops Jetty as soon as the framework starts shutting down, see {@link #frameworkStopping()}. */
+    private final SynchronousBundleListener frameworkListener = event -> {
+        if (event.getType() == BundleEvent.STOPPING
+                && event.getBundle().getBundleId() == Constants.SYSTEM_BUNDLE_ID) {
+            frameworkStopping();
+        }
+    };
+
+    /**
+     * Set once the framework is shutting down; Jetty is not started again after that.
+     * Guarded by this object's lock; every path that starts Jetty must check it, which
+     * {@link #startJetty()} does.
+     */
+    private boolean frameworkStopping;
 
     /**
      * Shared constructor for JettyService instances.
@@ -132,6 +149,8 @@ public final class JettyService
     }
 
     public void start() throws Exception {
+        this.context.addBundleListener(this.frameworkListener);
+
         if ( this.immediatelyStartJetty) {
             // FELIX-4422: start Jetty synchronously...
             startJetty();
@@ -162,6 +181,12 @@ public final class JettyService
     }
 
     public void stop() throws Exception {
+        try {
+            this.context.removeBundleListener(this.frameworkListener);
+        } catch (final IllegalStateException e) {
+            // bundle context no longer valid
+        }
+
         if (this.configServiceReg != null) {
             try {
                 // ignore potential exception on shutdown
@@ -173,6 +198,8 @@ public final class JettyService
         }
 
         // FELIX-4422: stop Jetty synchronously...
+        // If frameworkStopping() is already stopping Jetty, this waits for it to complete,
+        // which takes up to the configured stop timeout
         stopJetty();
     }
 
@@ -198,8 +225,25 @@ public final class JettyService
         }
     }
 
-    private void startJetty()
+    /**
+     * The framework stops bundles in reverse start level order, so bundles
+     * serving requests are usually stopped before this bundle. Stopping Jetty
+     * when the framework starts to shut down lets requests that are already
+     * being processed complete (within the configured stop timeout) while the
+     * rest of the application is still available.
+     */
+    private synchronized void frameworkStopping() {
+        this.frameworkStopping = true;
+        SystemLogger.LOGGER.debug("Framework is stopping, stopping Jetty");
+        stopJetty();
+    }
+
+    private synchronized void startJetty()
     {
+        if (this.frameworkStopping)
+        {
+            return;
+        }
         try
         {
             initializeJetty();
@@ -210,11 +254,25 @@ public final class JettyService
         }
     }
 
-    private void stopJetty()
+    private synchronized void stopJetty()
     {
         if (this.server != null)
         {
+            // Stop the server first: Jetty stops accepting connections and, if
+            // a stop timeout is configured, waits for active requests to
+            // complete. Only then remove the servlets those requests are using.
+            try
+            {
+                this.server.stop();
+                SystemLogger.LOGGER.info("Stopped Jetty");
+            }
+            catch (Exception e)
+            {
+                SystemLogger.LOGGER.error("Exception while stopping Jetty", e);
+            }
+            this.server = null;
             this.controller.getEventDispatcher().setActive(false);
+
             try
             {
                 this.controller.unregister();
@@ -256,17 +314,6 @@ public final class JettyService
             {
                 this.mbeanServerTracker.close();
                 this.mbeanServerTracker = null;
-            }
-
-            try
-            {
-                this.server.stop();
-                this.server = null;
-                SystemLogger.LOGGER.info("Stopped Jetty");
-            }
-            catch (Exception e)
-            {
-                SystemLogger.LOGGER.error("Exception while stopping Jetty", e);
             }
         }
     }

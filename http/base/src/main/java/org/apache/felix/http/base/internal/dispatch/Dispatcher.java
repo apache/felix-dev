@@ -166,19 +166,25 @@ public final class Dispatcher
 		            filterChain.doFilter(wrappedRequest, wrappedResponse);
 
 		        }
-		        catch ( Exception e)
+		        catch ( final Exception ex)
 		        {
-                    if ( e instanceof ServletExceptionWrapper ) {
-                        e = ((ServletExceptionWrapper)e).getException();
-                    }
-		            SystemLogger.LOGGER.error("Exception while processing request to " + requestURI, e);
-		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION, e);
-		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION_TYPE, e.getClass());
-
-                    if ( !wrappedResponse.isCommitted() )
+                    if ( wrappedResponse.isCommitted() )
                     {
-                        wrappedResponse.sendError(500);
+                        // The status and part of the body have already been sent, so the error
+                        // cannot be reported to the client anymore. Let the exception reach the
+                        // container: it aborts the response instead of completing it normally,
+                        // which tells the client that the response is incomplete. The container
+                        // also logs the exception.
+                        throw ex;
                     }
+                    final Exception unwrapped = ex instanceof ServletExceptionWrapper
+                            ? ((ServletExceptionWrapper)ex).getException()
+                            : ex;
+		            SystemLogger.LOGGER.error("Exception while processing request to " + requestURI, unwrapped);
+		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION, unwrapped);
+		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION_TYPE, unwrapped.getClass());
+
+                    wrappedResponse.sendError(500);
 		        }
 		        finally
 		        {

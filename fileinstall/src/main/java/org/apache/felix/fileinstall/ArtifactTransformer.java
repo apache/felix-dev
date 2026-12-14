@@ -29,7 +29,7 @@ public interface ArtifactTransformer extends ArtifactListener
 
     /**
      * Process the given file (canHandle returned true previously)
-     * Can return <null> or a pointer to a transformed file.
+     * Can return {@code null} or a pointer to a transformed file.
      */
      File transform(File artifact, File tmpDir) throws Exception;
 

@@ -19,12 +19,15 @@
 package org.apache.felix.fileinstall.internal;
 
 import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.Reader;
 import java.io.Writer;
@@ -32,9 +35,11 @@ import java.lang.reflect.Array;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URI;
+import java.nio.file.Files;
 import java.security.AccessController;
 import java.security.PrivilegedAction;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Dictionary;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -237,7 +242,7 @@ public class ConfigInstaller implements ArtifactInstaller, ConfigurationListener
         {
             try
             {
-                Configuration[] configurations = getConfigurationAdmin().listConfigurations("(service.pid=" + configurationEvent.getPid() + ")");
+                Configuration[] configurations = getConfigurationAdmin().listConfigurations("(service.pid=" + escapeFilterValue(configurationEvent.getPid()) + ")");
                 if (null == configurations) {
                     return;
                 }
@@ -257,45 +262,82 @@ public class ConfigInstaller implements ArtifactInstaller, ConfigurationListener
                         return;
                     }
 
-                    TypedProperties props = new TypedProperties( bundleSubstitution() );
-                    try (Reader r = new InputStreamReader(new FileInputStream(file), encoding()))
+                    if (fileInstall.lock.getReadHoldCount() > 0)
                     {
-                        props.load(r);
+                        Util.log(context, Logger.LOG_WARNING, "Cannot save configuration because thread holds read lock: " + fileName, null);
+                        return;
                     }
-                    // remove "removed" properties from the cfg file
-                    List<String> propertiesToRemove = new ArrayList<>();
-                    for( String key : props.keySet() )
+
+                    // Guard load-merge-compare-write as one critical section so DirectoryWatcher cannot
+                    // pick up a partially written (empty) file between the truncate and the write.
+                    // The read lock check above is a safety net: DirectoryWatcher holds the read lock
+                    // while processing files, and ReentrantReadWriteLock does not allow upgrading a
+                    // read lock to a write lock on the same thread.
+                    fileInstall.lock.writeLock().lockInterruptibly();
+                    try
                     {
-                        if( dict.get(key) == null
-                                && !Constants.SERVICE_PID.equals(key)
-                                && !ConfigurationAdmin.SERVICE_FACTORYPID.equals(key)
-                                && !DirectoryWatcher.FILENAME.equals(key) ) {
-                            propertiesToRemove.add(key);
-                        }
-                    }
-                    for( Enumeration<?> e  = dict.keys(); e.hasMoreElements(); )
-                    {
-                        String key = e.nextElement().toString();
-                        if( !Constants.SERVICE_PID.equals(key)
-                                && !ConfigurationAdmin.SERVICE_FACTORYPID.equals(key)
-                                && !DirectoryWatcher.FILENAME.equals(key) )
+                        byte[] currentContent = Files.readAllBytes(file.toPath());
+                        TypedProperties props = new TypedProperties( bundleSubstitution() );
+                        try (Reader r = new InputStreamReader(new ByteArrayInputStream(currentContent), encoding()))
                         {
-                            Object val = dict.get( key );
-                            props.put( key, val );
+                            props.load(r);
+                        }
+                        // remove "removed" properties from the cfg file
+                        List<String> propertiesToRemove = new ArrayList<>();
+                        for( String key : props.keySet() )
+                        {
+                            if( dict.get(key) == null
+                                    && !Constants.SERVICE_PID.equals(key)
+                                    && !ConfigurationAdmin.SERVICE_FACTORYPID.equals(key)
+                                    && !DirectoryWatcher.FILENAME.equals(key) ) {
+                                propertiesToRemove.add(key);
+                            }
+                        }
+                        for( Enumeration<?> e  = dict.keys(); e.hasMoreElements(); )
+                        {
+                            String key = e.nextElement().toString();
+                            if( !Constants.SERVICE_PID.equals(key)
+                                    && !ConfigurationAdmin.SERVICE_FACTORYPID.equals(key)
+                                    && !DirectoryWatcher.FILENAME.equals(key) )
+                            {
+                                Object val = dict.get( key );
+                                props.put( key, val );
+                            }
+                        }
+                        for( String key : propertiesToRemove )
+                        {
+                            props.remove(key);
+                        }
+
+                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                        try (Writer fw = new OutputStreamWriter(baos, encoding()))
+                        {
+                            props.save( fw );
+                        }
+                        byte[] newContent = baos.toByteArray();
+
+                        // do not touch the file (and its lastModified) if there is nothing to change
+                        if (!Arrays.equals(newContent, currentContent))
+                        {
+                            try (OutputStream os = new FileOutputStream(file))
+                            {
+                                os.write(newContent);
+                            }
+                            // we're just writing out what's already loaded into ConfigAdmin, so
+                            // update file checksum since lastModified gets updated when writing
+                            fileInstall.updateChecksum(file);
                         }
                     }
-                    for( String key : propertiesToRemove )
+                    finally
                     {
-                        props.remove(key);
+                        fileInstall.lock.writeLock().unlock();
                     }
-                    try (Writer fw = new OutputStreamWriter(new FileOutputStream(file), encoding()))
-                    {
-                        props.save( fw );
-                    }
-                    // we're just writing out what's already loaded into ConfigAdmin, so
-                    // update file checksum since lastModified gets updated when writing
-                    fileInstall.updateChecksum(file);
                 }
+            }
+            catch (InterruptedException e)
+            {
+                Thread.currentThread().interrupt();
+                Util.log( context, Logger.LOG_ERROR, "Unable to save configuration", e );
             }
             catch (Exception e)
             {
@@ -391,9 +433,26 @@ public class ConfigInstaller implements ArtifactInstaller, ConfigurationListener
         String pid[] = parsePid(f.getName());
         Configuration config = getConfiguration(toConfigKey(f), pid[0], pid[1]);
 
+        Dictionary<String, Object> props = config.getProperties();
+
+        // Only update if this file is the registered source of the configuration,
+        // or if no source has been registered yet (new configuration).
+        // Skips duplicate files that share the same PID but originate from a different path.
+        if (props != null) {
+            String registeredFileName = (String) props.get(DirectoryWatcher.FILENAME);
+            if (registeredFileName != null) {
+                File registeredFile = fromConfigKey(registeredFileName);
+                if (!normalize(registeredFile).equals(normalize(f))) {
+                    Util.log(context, Logger.LOG_WARNING, "Skipping configuration update for "
+                            + f.getAbsolutePath() + ": PID {" + config.getPid()
+                            + "} is already owned by " + registeredFileName, null);
+                    return false;
+                }
+            }
+        }
+
         clearReadOnlyIfWritable(pid, config, f);
 
-        Dictionary<String, Object> props = config.getProperties();
         Hashtable<String, Object> old = props != null ? new Hashtable<String, Object>(new DictionaryAsMap<>(props)) : null;
         if (old != null) {
             old.remove( DirectoryWatcher.FILENAME );
@@ -431,14 +490,31 @@ public class ConfigInstaller implements ArtifactInstaller, ConfigurationListener
      * Remove the configuration.
      *
      * @param f
-     *            File where the configuration in was defined.
-     * @return <code>true</code>
+     *            File where the configuration was defined.
+     * @return <code>true</code> if the configuration was deleted, <code>false</code> if skipped.
      * @throws Exception
      */
     boolean deleteConfig(File f) throws Exception
     {
         String pid[] = parsePid(f.getName());
         Configuration config = getConfiguration(toConfigKey(f), pid[0], pid[1]);
+
+        // Only delete if this file is the registered source of the configuration.
+        // If the registered felix.fileinstall.filename does not match the file being deleted, skip deletion to protect the live config.
+        Dictionary<String, Object> props = config.getProperties();
+        if (props != null) {
+            String registeredFileName = (String) props.get(DirectoryWatcher.FILENAME);
+            if (registeredFileName != null) {
+                File registeredFile = fromConfigKey(registeredFileName);
+                if (!normalize(registeredFile).equals(normalize(f))) {
+                    Util.log(context, Logger.LOG_WARNING, "Skipping configuration deletion for "
+                            + f.getAbsolutePath() + ": PID {" + config.getPid()
+                            + "} is owned by " + registeredFileName, null);
+                    return false;
+                }
+            }
+        }
+
         Util.log(context, Logger.LOG_INFO, "Deleting configuration {"
                 + config.getPid()
                 + "} from " + f.getAbsolutePath(), null);
@@ -447,11 +523,15 @@ public class ConfigInstaller implements ArtifactInstaller, ConfigurationListener
     }
 
     String toConfigKey(File f) {
-        return f.getAbsoluteFile().toURI().toString();
+        return normalize(f).toURI().toString();
     }
 
     File fromConfigKey(String key) {
         return new File(URI.create(key));
+    }
+
+    File normalize(File f) {
+        return f.toPath().toAbsolutePath().normalize().toFile();
     }
 
     String[] parsePid(String path)
@@ -664,10 +744,15 @@ public class ConfigInstaller implements ArtifactInstaller, ConfigurationListener
     }
 
     private String escapeFilterValue(String s) {
-        return s.replaceAll("[(]", "\\\\(").
-                replaceAll("[)]", "\\\\)").
-                replaceAll("[=]", "\\\\=").
-                replaceAll("[\\*]", "\\\\*");
+        // The backslash is escaped first, or the escapes added after it are escaped a second time.
+        // String.replace matches a literal, so this method no longer compiles a pattern per call.
+        // doConfigurationEvent calls it for every event, where findExistingConfiguration called it
+        // once per file install.
+        return s.replace("\\", "\\\\")
+                .replace("(", "\\(")
+                .replace(")", "\\)")
+                .replace("=", "\\=")
+                .replace("*", "\\*");
     }
 
 }

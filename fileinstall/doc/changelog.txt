@@ -1,3 +1,29 @@
+Version 3.7.6
+-------------
+** Bug
+    * [FELIX-6515] - File install race condition leads to empty config files
+    * [FELIX-6687] - Fileinstall does not handle bracket syntax available in config admin
+    * [FELIX-6794] - Fileinstall hangs (endless loop) when java.io.tempdir is not writable
+    * [FELIX-6812] - FileInstall re-creates deleted ConfigAdmin configurations when processing stale CM_UPDATED events
+    * [FELIX-6855] - Prevent duplicate *.cfg files in subdirectories from corrupting live OSGi configurations
+** Task
+    * [FELIX-6875] - Modules not built by CI fail to build or test on JDK 21 and 25
+
+Version 3.7.4
+-------------
+** Bug
+    * [FELIX-6461] - Felix fileinstall doesn't test if files is null, causing retry failure
+
+Version 3.7.2
+-------------
+** Bug
+    * [FELIX-6340] - Possible NPE when filter not set in Scanner
+    * [FELIX-6393] - FileInstall | In main loop, we have serious trouble | java.lang.NullPointerException: null
+    * [FELIX-6419] - Unable to initialize configurations list: java.lang.NullPointerException
+** Improvement
+    * [FELIX-6417] - Remove dependency on configadmin
+    * [FELIX-6418] - Really shade felix.utils packages
+
 Version 3.7.0
 -------------
 ** Bug

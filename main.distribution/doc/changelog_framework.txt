@@ -1,3 +1,31 @@
+Changes from 8.0.0 to 8.1.0
+---------------------------
+
+** Improvement
+    * [FELIX-6759] - Remove the sun.misc.Unsafe warning on Java 24 and later.
+      The framework no longer takes over the JVM URL stream and content handler
+      factories by clearing private static fields of java.net.URL. It registers
+      them cooperatively through plurl, which multiplexes the factories of
+      several frameworks in one JVM, as Equinox does. The plurl sources are
+      vendored in the org.apache.felix.framework.plurl package (private) until
+      plurl is released.
+      One reflective call still needs java.base/java.net to be open, and it
+      is reached only when a bundle registers a URLStreamHandlerService.
+      org.apache.felix.main declares it in its Add-opens manifest header. When
+      the framework is embedded on a classpath, pass
+      --add-opens java.base/java.net, and for framework extension bundles
+      --add-opens java.base/jdk.internal.loader, to the JVM.
+
+** Bug
+    * [FELIX-6562] - Generated versions for system bundle export packages fail
+      parsing on Arabic locales
+    * [FELIX-6817] - Find no resources in a closed bundle revision
+    * [FELIX-6864] - Improve the exception message for a conflicting singleton
+    * [FELIX-6871] - Release the class lock when another thread defined the class
+      first
+    * [FELIX-6879] - Do not fail a dynamic import if the package is already
+      imported
+
 Changes from 7.1.0 to 8.0.0
 ---------------------------
 

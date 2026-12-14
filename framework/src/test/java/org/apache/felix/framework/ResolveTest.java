@@ -281,6 +281,42 @@ class ResolveTest
         assertThat(ho).isEqualTo(requiredWires.get(1).getProvider().getBundle());
     }
 
+    @Test
+    void resolveExistingDynamicWire() throws Exception
+    {
+        String foo = "Bundle-SymbolicName: cap.foo\n"
+            + "Bundle-Version: 1.0.0\n"
+            + "Bundle-ManifestVersion: 2\n"
+            + "Export-Package: org.foo.bar;version=\"2.0.0\"\n";
+        File fooFile = createBundle(foo);
+
+        String dynm = "Bundle-SymbolicName: cap.dyn\n"
+            + "Bundle-Version: 1.0.0\n"
+            + "Bundle-ManifestVersion: 2\n"
+            + "DynamicImport-Package: org.foo.*\n";
+        File dynFile = createBundle(dynm);
+
+        Bundle fooBundle = felix.getBundleContext().installBundle(fooFile.toURI().toASCIIString());
+        Bundle dynBundle = felix.getBundleContext().installBundle(dynFile.toURI().toASCIIString());
+
+        assertThat(fooBundle.getState()).isEqualTo(Bundle.INSTALLED);
+        assertThat(dynBundle.getState()).isEqualTo(Bundle.INSTALLED);
+
+        felix.adapt(FrameworkWiring.class).resolveBundles(Collections.singletonList(dynBundle));
+        assertThat(dynBundle.getState()).isEqualTo(Bundle.RESOLVED);
+
+        StatefulResolver resolver = ((Felix) felix).getResolver();
+        BundleRevision fooBundleRevision = fooBundle.adapt(BundleRevision.class);
+        BundleRevision dynBundleRevision = dynBundle.adapt(BundleRevision.class);
+
+        // Resolving the package for the first time. This creates the dynamic wire.
+        assertThat(resolver.resolve(dynBundleRevision, "org.foo.bar")).isEqualTo(fooBundleRevision);
+        // Resolving the package for a second time. The existing dynamic wire should return the same bundle revision.
+        // This is important to eliminate a race condition between two threads racing to resolve the same package
+        // (FELIX-6879).
+        assertThat(resolver.resolve(dynBundleRevision, "org.foo.bar")).isEqualTo(fooBundleRevision);
+    }
+
     private File createBundle(String manifest) throws IOException
     {
         File f = File.createTempFile("felix-bundle", ".jar", tempDir);
