@@ -144,6 +144,31 @@ public class FeatureServiceImplTest {
     }
 
     @Test
+    public void testReadTypedVariablePlaceholder() throws Exception {
+        String json = "{ \"id\": \"g:a:1\", "
+                + "\"variables\": { \"http.port\": 8080, \"http.enabled\": true }, "
+                + "\"configurations\": { \"pid\": { "
+                + "\"org.osgi.service.http.port:Integer\": \"${http.port}\", "
+                + "\"enabled:Boolean\": \"${http.enabled}\", "
+                + "\"timeout:Integer\": \"30\", "
+                + "\"url\": \"http://localhost:${http.port}\" } } }";
+
+        Feature f = features.readFeature(new StringReader(json));
+        Map<String, Object> values = f.getConfigurations().get("pid").getValues();
+
+        assertEquals(4, values.size());
+        assertEquals("${http.port}", values.get("org.osgi.service.http.port:Integer"));
+        assertEquals("${http.enabled}", values.get("enabled:Boolean"));
+        assertEquals(30, values.get("timeout"));
+        assertEquals("http://localhost:${http.port}", values.get("url"));
+
+        StringWriter sw = new StringWriter();
+        features.writeFeature(f, sw);
+        Feature f2 = features.readFeature(new StringReader(sw.toString()));
+        assertEquals(values, f2.getConfigurations().get("pid").getValues());
+    }
+
+    @Test
     public void testWriteFeature() throws Exception {
         BuilderFactory factory = features.getBuilderFactory();
 
