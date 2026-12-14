@@ -2,7 +2,16 @@
 
 All notable changes to the `org.apache.felix.http.jetty12` bundle are documented in this file.
 
-## 2.0.1 (unreleased)
+## 2.0.12
+
+### Changed
+
+- Jetty is now stopped as soon as the framework starts to shut down, before any other bundle is stopped and before the servlets are unregistered. Previously Jetty kept accepting requests while the rest of the application was already stopping, and active requests could be cut off, so the graceful stop timeout had no effect. ([FELIX-6899](https://issues.apache.org/jira/browse/FELIX-6899))
+- An exception thrown by a servlet or filter after the response has been committed is no longer logged by Felix at error level; it is propagated to Jetty, which aborts the response and logs client disconnects at debug level. A truncated response no longer looks complete to the client. ([FELIX-6900](https://issues.apache.org/jira/browse/FELIX-6900))
+- Updated embedded Jetty to **12.1.16** (was 12.1.15). ([FELIX-6897](https://issues.apache.org/jira/browse/FELIX-6897))
+- Updated embedded Jetty to **12.1.15** (was 12.1.14). ([FELIX-6878](https://issues.apache.org/jira/browse/FELIX-6878))
+
+## 2.0.1 - 2.0.10
 
 ### Removed
 
@@ -10,9 +19,6 @@ All notable changes to the `org.apache.felix.http.jetty12` bundle are documented
 
 ### Changed
 
-- An exception thrown by a servlet or filter after the response has been committed is no longer logged by Felix at error level; it is propagated to Jetty, which aborts the response and logs client disconnects at debug level. ([FELIX-6900](https://issues.apache.org/jira/browse/FELIX-6900))
-- Updated embedded Jetty to **12.1.16** (was 12.1.15). ([FELIX-6897](https://issues.apache.org/jira/browse/FELIX-6897))
-- Updated embedded Jetty to **12.1.15** (was 12.1.14). ([FELIX-6878](https://issues.apache.org/jira/browse/FELIX-6878))
 - Updated embedded Jetty to **12.1.14** (was 12.1.13). ([FELIX-6867](https://issues.apache.org/jira/browse/FELIX-6867))
 - Updated embedded Jetty to **12.1.13** (was 12.1.12). ([FELIX-6860](https://issues.apache.org/jira/browse/FELIX-6860))
 - Updated embedded Jetty to **12.1.12** (was 12.1.11). ([FELIX-6856](https://issues.apache.org/jira/browse/FELIX-6856))
