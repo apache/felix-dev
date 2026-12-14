@@ -29,6 +29,7 @@ import java.util.Hashtable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import jakarta.json.Json;
 import jakarta.json.JsonArray;
@@ -60,6 +61,8 @@ import org.osgi.service.feature.FeatureService;
 import org.osgi.service.feature.ID;
 
 public class FeatureServiceImpl implements FeatureService {
+    private static final Pattern VARIABLE_PLACEHOLDER = Pattern.compile("\\$\\{.+?\\}");
+
     private final BuilderFactoryImpl builderFactory = new BuilderFactoryImpl();
 
     public BuilderFactory getBuilderFactory() {
@@ -226,9 +229,17 @@ public class FeatureServiceImpl implements FeatureService {
                 builder = builderFactory.newConfigurationBuilder(factoryPid, p);
             }
 
-            JsonObject values = entry.getValue().asJsonObject();
-            
-            ConfigurationReader cr = Configurations.buildReader().build(values);
+            JsonObjectBuilder values = Json.createObjectBuilder();
+            for (Map.Entry<String, JsonValue> ve : entry.getValue().asJsonObject().entrySet()) {
+                if (isTypedVariablePlaceholder(ve.getKey(), ve.getValue())) {
+                    // The type can only be applied once the variable is replaced
+                    builder.addValue(ve.getKey(), ((JsonString) ve.getValue()).getString());
+                } else {
+                    values.add(ve.getKey(), ve.getValue());
+                }
+            }
+
+            ConfigurationReader cr = Configurations.buildReader().build(values.build());
             Hashtable<String, Object> cmap = cr.readConfiguration();
 
             for (Map.Entry<String, Object> cme : cmap.entrySet()) {
@@ -239,6 +250,14 @@ public class FeatureServiceImpl implements FeatureService {
         }
 
         return configs.toArray(new FeatureConfiguration[] {});
+    }
+
+    private static boolean isTypedVariablePlaceholder(String key, JsonValue value) {
+        if (key.startsWith(":configurator:") || key.indexOf(':') < 1) {
+            return false;
+        }
+        return value instanceof JsonString
+                && VARIABLE_PLACEHOLDER.matcher(((JsonString) value).getString()).find();
     }
 
     private FeatureExtension[] getExtensions(JsonObject json) {
