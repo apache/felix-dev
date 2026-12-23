@@ -32,8 +32,10 @@ import org.apache.maven.plugin.logging.Log;
 import org.apache.maven.settings.Proxy;
 import org.apache.maven.settings.Server;
 import org.apache.maven.settings.Settings;
+import org.apache.maven.settings.building.SettingsProblem;
 import org.apache.maven.settings.crypto.DefaultSettingsDecryptionRequest;
 import org.apache.maven.settings.crypto.SettingsDecrypter;
+import org.apache.maven.settings.crypto.SettingsDecryptionResult;
 import org.apache.maven.wagon.ConnectionException;
 import org.apache.maven.wagon.ResourceDoesNotExistException;
 import org.apache.maven.wagon.TransferFailedException;
@@ -145,8 +147,8 @@ public class RemoteFileManager
 
 
     /**
-     * Look up the Wagon implementing the given protocol. The wagon providers for file and http(s) are shipped with
-     * this plugin, other protocols come from the Wagon providers of the build extensions.
+     * Look up the Wagon implementing the given protocol. Maven ships the providers for file and http(s), other
+     * protocols come from the Wagon providers of the build or core extensions.
      * @param protocol repository protocol, e.g. file or https
      * @return a new wagon instance
      * @throws UnsupportedProtocolException if no Wagon is available for the protocol
@@ -191,8 +193,8 @@ public class RemoteFileManager
 
         try
         {
-            AuthenticationInfo authenticationInfo = getAuthenticationInfo( m_settings, m_settingsDecrypter, id );
-            ProxyInfo proxyInfo = getProxyInfo( m_settings, m_settingsDecrypter );
+            AuthenticationInfo authenticationInfo = getAuthenticationInfo( m_settings, m_settingsDecrypter, id, m_log );
+            ProxyInfo proxyInfo = getProxyInfo( m_settings, m_settingsDecrypter, m_log );
             if ( proxyInfo != null )
             {
                 m_wagon.connect( repository, authenticationInfo, proxyInfo );
@@ -309,7 +311,7 @@ public class RemoteFileManager
      */
     public static ProxyInfo getProxyInfo( Settings settings )
     {
-        return getProxyInfo( settings, null );
+        return getProxyInfo( settings, null, null );
     }
 
 
@@ -317,9 +319,10 @@ public class RemoteFileManager
      * Map the active proxy of the user settings to a ProxyInfo object.
      * @param settings project settings given by maven
      * @param decrypter used to decrypt the proxy password, may be null
+     * @param log receives the problems reported by the decrypter, may be null if there is no decrypter
      * @return a proxyInfo object instancied or null if no active proxy is define in the settings.xml
      */
-    static ProxyInfo getProxyInfo( Settings settings, SettingsDecrypter decrypter )
+    static ProxyInfo getProxyInfo( Settings settings, SettingsDecrypter decrypter, Log log )
     {
         ProxyInfo proxyInfo = null;
         if ( settings != null && settings.getActiveProxy() != null )
@@ -327,7 +330,10 @@ public class RemoteFileManager
             Proxy settingsProxy = settings.getActiveProxy();
             if ( decrypter != null )
             {
-                settingsProxy = decrypter.decrypt( new DefaultSettingsDecryptionRequest( settingsProxy ) ).getProxy();
+                SettingsDecryptionResult result =
+                    decrypter.decrypt( new DefaultSettingsDecryptionRequest( settingsProxy ) );
+                logProblems( result, log );
+                settingsProxy = result.getProxy();
             }
 
             proxyInfo = new ProxyInfo();
@@ -348,9 +354,11 @@ public class RemoteFileManager
      * @param settings project settings given by maven
      * @param decrypter used to decrypt the server passwords, may be null
      * @param id repository id, matched case insensitively against the server ids
+     * @param log receives the problems reported by the decrypter, may be null if there is no decrypter
      * @return the credentials of the matching server, or an empty object if there is none
      */
-    static AuthenticationInfo getAuthenticationInfo( Settings settings, SettingsDecrypter decrypter, String id )
+    static AuthenticationInfo getAuthenticationInfo( Settings settings, SettingsDecrypter decrypter, String id,
+        Log log )
     {
         if ( settings != null && id != null )
         {
@@ -363,7 +371,10 @@ public class RemoteFileManager
                     {
                         if ( decrypter != null )
                         {
-                            server = decrypter.decrypt( new DefaultSettingsDecryptionRequest( server ) ).getServer();
+                            SettingsDecryptionResult result =
+                                decrypter.decrypt( new DefaultSettingsDecryptionRequest( server ) );
+                            logProblems( result, log );
+                            server = result.getServer();
                         }
 
                         AuthenticationInfo authInfo = new AuthenticationInfo();
@@ -379,6 +390,15 @@ public class RemoteFileManager
 
         // an empty one, as Wagon expects authentication info to be present
         return new AuthenticationInfo();
+    }
+
+
+    private static void logProblems( SettingsDecryptionResult result, Log log )
+    {
+        for ( SettingsProblem problem : result.getProblems() )
+        {
+            log.warn( "Decrypting settings, " + problem.getSource() + ": " + problem.getMessage() );
+        }
     }
 
 

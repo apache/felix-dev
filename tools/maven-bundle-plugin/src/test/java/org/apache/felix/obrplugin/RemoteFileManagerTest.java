@@ -179,7 +179,7 @@ public class RemoteFileManagerTest
         server.setPassphrase( "phrase" );
         settings.addServer( server );
 
-        AuthenticationInfo info = RemoteFileManager.getAuthenticationInfo( settings, decrypter, "OBR" );
+        AuthenticationInfo info = RemoteFileManager.getAuthenticationInfo( settings, decrypter, "OBR", null );
 
         assertEquals( "alice", info.getUserName() );
         assertEquals( "decrypted-s3cr3t", info.getPassword() );
@@ -194,7 +194,7 @@ public class RemoteFileManagerTest
         Settings settings = new Settings();
         settings.addServer( server( "obr", "alice", "s3cr3t" ) );
 
-        assertEquals( "s3cr3t", RemoteFileManager.getAuthenticationInfo( settings, null, "obr" ).getPassword() );
+        assertEquals( "s3cr3t", RemoteFileManager.getAuthenticationInfo( settings, null, "obr", null ).getPassword() );
     }
 
 
@@ -204,13 +204,13 @@ public class RemoteFileManagerTest
         Settings settings = new Settings();
         settings.addServer( server( "other", "nobody", "secret" ) );
 
-        AuthenticationInfo info = RemoteFileManager.getAuthenticationInfo( settings, decrypter, "obr" );
+        AuthenticationInfo info = RemoteFileManager.getAuthenticationInfo( settings, decrypter, "obr", null );
 
         assertNotNull( info );
         assertNull( info.getUserName() );
         assertNull( info.getPassword() );
-        assertNotNull( RemoteFileManager.getAuthenticationInfo( null, decrypter, "obr" ) );
-        assertNotNull( RemoteFileManager.getAuthenticationInfo( settings, decrypter, null ) );
+        assertNotNull( RemoteFileManager.getAuthenticationInfo( null, decrypter, "obr", null ) );
+        assertNotNull( RemoteFileManager.getAuthenticationInfo( settings, decrypter, null, null ) );
     }
 
 
@@ -236,7 +236,7 @@ public class RemoteFileManagerTest
         settings.addProxy( proxy( "off", false, "inactive.example.com" ) );
         settings.addProxy( proxy( "on", true, "proxy.example.com" ) );
 
-        ProxyInfo info = RemoteFileManager.getProxyInfo( settings, decrypter );
+        ProxyInfo info = RemoteFileManager.getProxyInfo( settings, decrypter, null );
 
         assertEquals( "proxy.example.com", info.getHost() );
         assertEquals( 3128, info.getPort() );
@@ -253,10 +253,10 @@ public class RemoteFileManagerTest
     public void noProxyWhenNoneIsActive()
     {
         Settings settings = new Settings();
-        assertNull( RemoteFileManager.getProxyInfo( settings, decrypter ) );
+        assertNull( RemoteFileManager.getProxyInfo( settings, decrypter, null ) );
         settings.addProxy( proxy( "off", false, "inactive.example.com" ) );
-        assertNull( RemoteFileManager.getProxyInfo( settings, decrypter ) );
-        assertNull( RemoteFileManager.getProxyInfo( null, decrypter ) );
+        assertNull( RemoteFileManager.getProxyInfo( settings, decrypter, null ) );
+        assertNull( RemoteFileManager.getProxyInfo( null, decrypter, null ) );
     }
 
 

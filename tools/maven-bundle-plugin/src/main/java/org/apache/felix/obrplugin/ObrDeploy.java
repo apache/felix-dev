@@ -46,6 +46,9 @@ import org.codehaus.plexus.PlexusContainer;
 /**
  * Deploys bundle details to a remote OBR repository (life-cycle goal)
  *
+ * <p>The remote repository is accessed with a Wagon. Maven ships the providers for {@code file} and {@code http(s)};
+ * add other protocols, such as {@code scp}, as a build extension.</p>
+ *
  * @author <a href="mailto:dev@felix.apache.org">Felix Project Team</a>
  */
 @Mojo( name = "deploy", threadSafe = true, defaultPhase = LifecyclePhase.DEPLOY )

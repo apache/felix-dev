@@ -40,6 +40,10 @@ import org.codehaus.plexus.PlexusContainer;
 /**
  * Deploys bundle details to a remote OBR repository (command-line goal)
  *
+ * <p>The remote repository is accessed with a Wagon. Maven ships the providers for {@code file} and {@code http(s)};
+ * add other protocols, such as {@code scp}, as a build extension. Without a POM, declare the provider in
+ * {@code .mvn/extensions.xml} instead.</p>
+ *
  * @author <a href="mailto:dev@felix.apache.org">Felix Project Team</a>
  */
 @Mojo( name = "deploy-file", requiresProject = false, defaultPhase = LifecyclePhase.DEPLOY )

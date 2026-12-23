@@ -71,6 +71,10 @@ import org.xml.sax.SAXException;
  * Clean a remote repository file.
  * It just looks for every resources and check that pointed file exists.
  *
+ * <p>The remote repository is accessed with a Wagon. Maven ships the providers for {@code file} and {@code http(s)};
+ * add other protocols, such as {@code scp}, as a build extension. Without a POM, declare the provider in
+ * {@code .mvn/extensions.xml} instead.</p>
+ *
  * @author <a href="mailto:dev@felix.apache.org">Felix Project Team</a>
  */
 @Mojo( name = "remote-clean", requiresProject = false, defaultPhase = LifecyclePhase.CLEAN )
