@@ -43,16 +43,19 @@ import org.apache.maven.artifact.resolver.ArtifactNotFoundException;
 import org.apache.maven.artifact.resolver.ArtifactResolutionException;
 import org.apache.maven.artifact.resolver.ArtifactResolver;
 import org.apache.maven.artifact.versioning.VersionRange;
+import org.apache.maven.model.building.ModelBuildingRequest;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugins.annotations.Component;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.plugins.annotations.ResolutionScope;
+import org.apache.maven.project.DefaultProjectBuildingRequest;
 import org.apache.maven.project.DependencyResolutionException;
 import org.apache.maven.project.MavenProject;
-import org.apache.maven.project.MavenProjectBuilder;
+import org.apache.maven.project.ProjectBuilder;
 import org.apache.maven.project.ProjectBuildingException;
+import org.apache.maven.project.ProjectBuildingRequest;
 import org.apache.maven.project.artifact.InvalidDependencyVersionException;
 import org.codehaus.plexus.util.FileUtils;
 import org.eclipse.aether.graph.DependencyNode;
@@ -105,7 +108,7 @@ public class BundleAllPlugin extends ManifestPlugin
     private ArtifactResolver m_artifactResolver;
 
     @Component
-    private MavenProjectBuilder m_mavenProjectBuilder;
+    private ProjectBuilder m_mavenProjectBuilder;
 
     /**
      * Ignore missing artifacts that are not required by current project but are required by the
@@ -239,8 +242,13 @@ public class BundleAllPlugin extends ManifestPlugin
             MavenProject childProject;
             try
             {
-                childProject = m_mavenProjectBuilder.buildFromRepository( artifact, remoteRepositories,
-                    localRepository, true );
+                ProjectBuildingRequest buildingRequest = new DefaultProjectBuildingRequest( session.getProjectBuildingRequest() );
+                buildingRequest.setLocalRepository( localRepository );
+                buildingRequest.setRemoteRepositories( remoteRepositories );
+                buildingRequest.setResolveDependencies( false );
+                buildingRequest.setProcessPlugins( false );
+                buildingRequest.setValidationLevel( ModelBuildingRequest.VALIDATION_LEVEL_MINIMAL );
+                childProject = m_mavenProjectBuilder.build( artifact, true, buildingRequest ).getProject();
                 if ( childProject.getDependencyArtifacts() == null )
                 {
                     childProject.setDependencyArtifacts( childProject.createArtifacts( m_factory, null, null ) );
