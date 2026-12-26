@@ -150,6 +150,8 @@ public abstract class RegionConfigurationSupport
             }
             try
             {
+                // a missing configuration must not prevent the configurations of the remaining PIDs from being used
+                boolean configured = !confPids.isEmpty();
                 for ( final String confPid : confPids )
                 {
                     final Collection<Configuration> factory = findFactoryConfigurations( ca, confPid,
@@ -184,7 +186,7 @@ public abstract class RegionConfigurationSupport
                         }
                         if ( !created )
                         {
-                            return false;
+                            configured = false;
                         }
                     }
                     else
@@ -211,21 +213,21 @@ public abstract class RegionConfigurationSupport
                                 }
                                 else
                                 {
-                                    return false;
+                                    configured = false;
                                 }
                             }
                             catch (IllegalStateException e)
                             {
-                                return false;
+                                configured = false;
                             }
                         }
                         else
                         {
-                            return false;
+                            configured = false;
                         }
                     }
                 }
-                return !confPids.isEmpty();
+                return configured;
             }
             finally
             {
