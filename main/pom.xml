@@ -159,6 +159,7 @@
                     provides org.osgi.framework.connect.ConnectFrameworkFactory with
                       org.apache.felix.framework.FrameworkFactory;
 
+                    uses java.net.ContentHandlerFactory;
                     uses org.apache.felix.framework.ext.ClassPathExtenderFactory;
                     uses org.osgi.framework.connect.FrameworkUtilHelper;
                     }
