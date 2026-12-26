@@ -242,6 +242,11 @@ public class ConfigManager extends AbstractOsgiManagerPlugin {
     throws ServletException, IOException {
         // check for "post" requests from previous versions
         if ( "true".equals(request.getParameter("post")) ) {
+            // only reading a configuration is possible this way
+            if ( request.getParameter( ACTION_APPLY ) != null || request.getParameter( ACTION_UNBIND ) != null ) {
+                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+                return;
+            }
             this.doPost(request, response);
             return;
         }

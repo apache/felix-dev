@@ -106,6 +106,8 @@ public class OsgiManager extends HttpServlet {
 
     private static final String FRAMEWORK_RELOAD_TIMEOUT = "felix.webconsole.reload.timeout";
 
+    private static final String FRAMEWORK_PROP_ALLOWED_ORIGINS = "felix.webconsole.allowed.origins";
+
     static final String FRAMEWORK_PROP_SECURITY_PROVIDERS = "felix.webconsole.security.providers";
 
     static final String PROP_MANAGER_ROOT = "manager.root";
@@ -127,6 +129,9 @@ public class OsgiManager extends HttpServlet {
     static final String PROP_ENABLE_SECRET_HEURISTIC = "secret.heuristic.enabled";
 
     static final String PROP_HTTP_SERVICE_SELECTOR = "http.service.filter";
+
+    /** Other sites which are allowed to send requests changing something */
+    static final String PROP_ALLOWED_ORIGINS = "allowed.origins";
 
     /** The framework shutdown timeout */
     public static final String PROP_SHUTDOWN_TIMEOUT = "shutdown.timeout";
@@ -265,6 +270,8 @@ public class OsgiManager extends HttpServlet {
             ConfigurationUtil.getProperty( bundleContext, FRAMEWORK_SHUTDOWN_TIMEOUT, DEFAULT_SHUTDOWN_TIMEOUT ) );
         this.defaultConfiguration.put( PROP_RELOAD_TIMEOUT,
             ConfigurationUtil.getProperty( bundleContext, FRAMEWORK_RELOAD_TIMEOUT, DEFAULT_RELOAD_TIMEOUT ) );
+        this.defaultConfiguration.put( PROP_ALLOWED_ORIGINS,
+            ConfigurationUtil.getProperty( bundleContext, FRAMEWORK_PROP_ALLOWED_ORIGINS, null ) );
 
         this.requiredSecurityProviders = splitCommaSeparatedString(bundleContext.getProperty(FRAMEWORK_PROP_SECURITY_PROVIDERS));
 
@@ -778,7 +785,8 @@ public class OsgiManager extends HttpServlet {
             }
 
             if (this.servletContextRegistration == null) {
-                final ServletContextHelper httpContext = new OsgiManagerHttpContext(this.bundleContext.getBundle(), securityProviderTracker, this.webManagerRoot);
+                final ServletContextHelper httpContext = new OsgiManagerHttpContext(this.bundleContext.getBundle(), securityProviderTracker, this.webManagerRoot,
+                    new CrossSiteRequestCheck(ConfigurationUtil.getStringArrayProperty(this.getConfiguration(), PROP_ALLOWED_ORIGINS)));
                 final Dictionary<String, Object> props = new Hashtable<>();
                 if (httpServiceSelector != null) {
                     props.put(HttpWhiteboardConstants.HTTP_WHITEBOARD_TARGET, httpServiceSelector);

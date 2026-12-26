@@ -18,9 +18,6 @@ The required dependencies are:
 
 The installation of the web console is straight forward. Provide an OSGi Framework with the mentioned required dependenices and install the bundle.
 
-**Important:** The webconsole does not provide a CSRF protection out of the box! Therefore it is advisable to install additional software to protect the webconsole. For example the bundle from [Apache Sling Security](https://github.com/apache/sling-org-apache-sling-security) provides this additional protection. Make sure to use the latest version (1.3.0 or higher).
-
-
 ## Configuration
 
 The Web Console can be configured via framework properties as well as via a configuration through the OSGi Configuration Admin Service. The framework properties can be used in case your runtime does not provide a OSGi Configuration Admin Service.
@@ -41,6 +38,7 @@ The Web Console can be configurated through a configuration using the service PI
 | `http.service.filter` | -- | OSGi filter used to select the Http Service to which the Web Console binds. The value of this property (if not empty) is combined with the object class selection term to get the actual service selection filter like `(&(objectClass=org.osgi.service.http.HttpService)(filter))`. This property must not have leading or ending parentheses. For example, to bind to the service with service ID 15 set the property to `service.id=15`. By default (if this property is not set or set to an empty string) the Web Console binds with any Http Service available. |
 | `shutdown.timeout` | 5 | The timeout for felix shutdown |
 | `reload.timeout` | 40 | The timeout for webconsole page reload, after shutdown |
+| `allowed.origins` | -- | The origins of other web sites which are allowed to send requests changing something, see [Requests from other sites](#requests-from-other-sites). |
 
 ### Framework Properties
 
@@ -54,18 +52,23 @@ Such framework properties will also be considered actual default values for miss
 | `felix.webconsole.username` | `username` |
 | `felix.webconsole.password` | `password` |
 | `felix.webconsole.locale` | `locale` |
+| `felix.webconsole.allowed.origins` (separated by comma) | `allowed.origins` |
 
 Please note that setting any of these properties as framework property makes them visible to all bundles deployed. This is particularly to be considered in case of the `felix.webconsole.password` property (as for authentication, the use of a [Web Console Security Provider](EXTENSIONS.md) is suggested anyway).
 
 ## Security
-
-**Important:** The webconsole does not provide a CSRF protection out of the box! Therefore it is advisable to install additional software to protect the webconsole. For example the bundle from [Apache Sling Security](https://github.com/apache/sling-org-apache-sling-security) provides this additional protection. Make sure to use the latest version (1.3.0 or higher).
 
 The Web Console only has very basic security at the moment supporting only HTTP Basic authentication. This security is enabled by default and may be disabled by simply clearing the `username` property.
 
 To enhance the security of the Web Console you are strongly encouraged to change at least the `password` for the admin user.
 
 This simple user setup can and should be extended by providing a [Web Console Security Provider](EXTENSIONS.md). See that page for more information.
+
+### Requests from other sites
+
+A web browser sends the credentials of the user with every request to the Web Console, even if the request has been created by another web site (cross-site request forgery). Therefore the Web Console rejects all requests with a method other than `GET`, `HEAD` and `OPTIONS` with the status 403 if they are sent by a browser on behalf of another site. The headers `Sec-Fetch-Site` and `Origin` are used to detect these requests. This includes the requests to all plugins, as long as a plugin does not change anything with a `GET` request. Clients which are not browsers do not send these headers and are not affected.
+
+If other sites need to send such requests to the Web Console, add their origins (for example `https://admin.example.com`) to the property `allowed.origins`. This might also be necessary if the Web Console is used through a proxy with plain http and the proxy changes the `Host` header. The value `*` disables this check.
 
 ## Extending the Web Console
 
@@ -117,6 +120,13 @@ In this case the Configuration Manager displays the name "myRealm, myClass" as d
 
 
 ## Releases
+
+### Changes in 5.1.2
+
+#### Improvement
+
+- Requests sent by a browser on behalf of another web site are rejected if they might change something. The new property `allowed.origins` can be used to allow such requests from selected sites. Configurations can only be changed with `POST` requests.
+
 
 ### Changes in 5.1.0
 

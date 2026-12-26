@@ -25,6 +25,10 @@ Before calling the servlet the web console sets these request attributes helping
 
 The most basic plugin is a plain old Servlet whose `service(ServletRequest, ServletResponse)` method is called by the Apache Felix Web Console. For support is provided by extending the `org.apache.felix.webconsole.servlet.AbstractServlet` base class. In general the first approach is the preferred option as it does not create a dependency on web console API.
 
+### Changing Something
+
+A plugin must not change anything when it handles a `GET` request. The web console only rejects requests from other web sites for methods like `POST` or `DELETE`, see [Requests from other sites](README.md#requests-from-other-sites).
+
 ### Plugin Logging
 
 The web console does not provide anything special for logging from within a plugin. As the web console is using slf4j, it is advisable to use the same logging mechanism. However, plugins are free to use other logging APIs.

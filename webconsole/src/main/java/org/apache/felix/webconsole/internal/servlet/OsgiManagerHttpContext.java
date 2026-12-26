@@ -16,9 +16,11 @@
  */
 package org.apache.felix.webconsole.internal.servlet;
 
+import java.io.IOException;
 import java.net.URL;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.apache.felix.webconsole.internal.Util;
 import org.apache.felix.webconsole.servlet.User;
 import org.apache.felix.webconsole.spi.SecurityProvider;
 import org.osgi.framework.Bundle;
@@ -38,13 +40,17 @@ final class OsgiManagerHttpContext extends ServletContextHelper {
 
     private final String webManagerRoot;
 
+    private final CrossSiteRequestCheck crossSiteRequestCheck;
+
     OsgiManagerHttpContext(final Bundle webConsoleBundle,
             final AtomicReference<ServiceTracker<SecurityProvider, SecurityProvider>> holder,
-            final String webManagerRoot) {
+            final String webManagerRoot,
+            final CrossSiteRequestCheck crossSiteRequestCheck) {
         super(webConsoleBundle);
         this.holder = holder;
         this.bundle = webConsoleBundle;
         this.webManagerRoot = webManagerRoot;
+        this.crossSiteRequestCheck = crossSiteRequestCheck;
     }
 
     @Override
@@ -91,6 +97,13 @@ final class OsgiManagerHttpContext extends ServletContextHelper {
         // check whether the security provider can fully handle the request
         final Object result = provider == null ? null : provider.authenticate( request, response );
 
+        // the check is done after the authentication as a security provider might need to
+        // receive requests from another site, for example from an identity provider
+        if ( result != null && !this.crossSiteRequestCheck.isAllowed( r ) ) {
+            rejectCrossSiteRequest( r, response );
+            return false;
+        }
+
         if ( result != null ) {
             request.setAttribute(User.USER_ATTRIBUTE, new org.apache.felix.webconsole.User(){
 
@@ -117,5 +130,16 @@ final class OsgiManagerHttpContext extends ServletContextHelper {
             request.setAttribute(org.apache.felix.webconsole.User.USER_ATTRIBUTE, request.getAttribute(User.USER_ATTRIBUTE));
         }
         return result != null;
+    }
+
+    private static void rejectCrossSiteRequest( final HttpServletRequest request, final HttpServletResponse response ) {
+        Util.LOGGER.warn( "Rejected {} request to {} from another site (origin: {}). See property {} to allow this origin.",
+            request.getMethod(), request.getRequestURI(), request.getHeader( CrossSiteRequestCheck.HEADER_ORIGIN ),
+            OsgiManager.PROP_ALLOWED_ORIGINS );
+        try {
+            response.sendError( HttpServletResponse.SC_FORBIDDEN, "Request from another site rejected" );
+        } catch ( final IOException ioe ) {
+            // failed sending the response ... cannot do anything about it
+        }
     }
 }
