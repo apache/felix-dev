@@ -435,14 +435,18 @@ public class ConfigInstaller implements ArtifactInstaller, ConfigurationListener
 
         Dictionary<String, Object> props = config.getProperties();
 
+        boolean sourceGone = false;
+
         // Only update if this file is the registered source of the configuration,
-        // or if no source has been registered yet (new configuration).
+        // or if no source has been registered yet (new configuration),
+        // or if the registered source no longer exists (moved or renamed file).
         // Skips duplicate files that share the same PID but originate from a different path.
         if (props != null) {
             String registeredFileName = (String) props.get(DirectoryWatcher.FILENAME);
             if (registeredFileName != null) {
                 File registeredFile = fromConfigKey(registeredFileName);
-                if (!normalize(registeredFile).equals(normalize(f))) {
+                sourceGone = !registeredFile.exists();
+                if (!sourceGone && !normalize(registeredFile).equals(normalize(f))) {
                     Util.log(context, Logger.LOG_WARNING, "Skipping configuration update for "
                             + f.getAbsolutePath() + ": PID {" + config.getPid()
                             + "} is already owned by " + registeredFileName, null);
@@ -461,7 +465,7 @@ public class ConfigInstaller implements ArtifactInstaller, ConfigurationListener
         }
 
         try {
-            if( !ht.equals( old ) )
+            if( sourceGone || !ht.equals( old ) )
             {
                 ht.put(DirectoryWatcher.FILENAME, toConfigKey(f));
                 if (old == null) {

@@ -323,6 +323,126 @@ public class ConfigInstallerTest extends TestCase {
         EasyMock.verify(mockConfiguration, mockConfigurationAdmin, mockBundleContext);
     }
 
+    // Verify that setConfig() proceeds when the registered source of the live configuration
+    // no longer exists, as after the file was moved.
+    public void testSetConfigProceedsWhenRegisteredSourceIsGone() throws Exception
+    {
+        File oldFile = new File( "src/test/resources/moved/firstcfg.cfg" );
+        File newFile = new File( "src/test/resources/watched/firstcfg.cfg" );
+
+        Hashtable<String, Object> props = new Hashtable<>();
+        props.put( "testkey", "oldvalue" );
+        props.put( DirectoryWatcher.FILENAME, oldFile.getAbsoluteFile().toURI().toString() );
+
+        Capture<Dictionary<String, Object>> updated = new Capture<>();
+
+        EasyMock.expect(mockBundleContext.getBundle()).andReturn(mockBundle).anyTimes();
+        EasyMock.expect(mockBundle.loadClass(ConfigurationAttribute.class.getName())).andReturn((Class)ConfigurationAttribute.class).anyTimes();
+        EasyMock.expect(mockBundleContext.getProperty((String) EasyMock.anyObject()))
+                .andReturn(null)
+                .anyTimes();
+        EasyMock.expect(mockConfigurationAdmin.listConfigurations((String) EasyMock.anyObject()))
+                .andReturn(null);
+        EasyMock.expect(mockConfigurationAdmin.getConfiguration("firstcfg", "?"))
+                .andReturn(mockConfiguration);
+        EasyMock.expect(mockConfiguration.getPid()).andReturn("firstcfg").anyTimes();
+        EasyMock.expect(mockConfiguration.getProperties()).andReturn(props);
+        EasyMock.expect(mockConfiguration.getAttributes()).andReturn(Collections.emptySet()).times(2);
+        EasyMock.expect(mockConfiguration.updateIfDifferent(EasyMock.capture(updated))).andReturn(true);
+        EasyMock.replay(mockConfiguration, mockConfigurationAdmin, mockBundleContext, mockBundle);
+
+        ConfigInstaller ci = new ConfigInstaller( mockBundleContext, mockConfigurationAdmin, new FileInstall() );
+
+        assertTrue( ci.setConfig( newFile ) );
+
+        EasyMock.verify(mockConfiguration, mockConfigurationAdmin, mockBundleContext);
+        Dictionary<String, Object> loaded = updated.getValue();
+        assertNotNull( loaded );
+        assertEquals( "testvalue", loaded.get( "testkey" ) );
+        assertEquals( ci.toConfigKey( newFile ), loaded.get( DirectoryWatcher.FILENAME ) );
+    }
+
+    // Verify that setConfig() proceeds when the file was renamed from pid.cfg to pid.config.
+    public void testSetConfigProceedsWhenFileIsRenamed() throws Exception
+    {
+        File newFile = File.createTempFile("test", ".config");
+        try (OutputStream os = new FileOutputStream(newFile)) {
+            os.write("testkey=\"testvalue\"\n".getBytes("UTF-8"));
+        }
+        String pid = newFile.getName().substring(0, newFile.getName().indexOf(".config"));
+        File oldFile = new File( newFile.getParentFile(), pid + ".cfg" );
+
+        Hashtable<String, Object> props = new Hashtable<>();
+        props.put( "testkey", "oldvalue" );
+        props.put( DirectoryWatcher.FILENAME, oldFile.getAbsoluteFile().toURI().toString() );
+
+        Capture<Dictionary<String, Object>> updated = new Capture<>();
+
+        EasyMock.expect(mockBundleContext.getBundle()).andReturn(mockBundle).anyTimes();
+        EasyMock.expect(mockBundle.loadClass(ConfigurationAttribute.class.getName())).andReturn((Class)ConfigurationAttribute.class).anyTimes();
+        EasyMock.expect(mockBundleContext.getProperty((String) EasyMock.anyObject()))
+                .andReturn(null)
+                .anyTimes();
+        EasyMock.expect(mockConfigurationAdmin.listConfigurations((String) EasyMock.anyObject()))
+                .andReturn(null);
+        EasyMock.expect(mockConfigurationAdmin.getConfiguration(pid, "?"))
+                .andReturn(mockConfiguration);
+        EasyMock.expect(mockConfiguration.getPid()).andReturn(pid).anyTimes();
+        EasyMock.expect(mockConfiguration.getProperties()).andReturn(props);
+        EasyMock.expect(mockConfiguration.getAttributes()).andReturn(Collections.emptySet()).times(2);
+        EasyMock.expect(mockConfiguration.updateIfDifferent(EasyMock.capture(updated))).andReturn(true);
+        EasyMock.replay(mockConfiguration, mockConfigurationAdmin, mockBundleContext, mockBundle);
+
+        ConfigInstaller ci = new ConfigInstaller( mockBundleContext, mockConfigurationAdmin, new FileInstall() );
+
+        assertTrue( ci.setConfig( newFile ) );
+
+        EasyMock.verify(mockConfiguration, mockConfigurationAdmin, mockBundleContext);
+        Dictionary<String, Object> loaded = updated.getValue();
+        assertNotNull( loaded );
+        assertEquals( "testvalue", loaded.get( "testkey" ) );
+        assertEquals( ci.toConfigKey( newFile ), loaded.get( DirectoryWatcher.FILENAME ) );
+    }
+
+    // Verify that setConfig() registers the new source of a moved or renamed file
+    // even if its content is unchanged.
+    public void testSetConfigRegistersNewSourceWhenContentIsUnchanged() throws Exception
+    {
+        File oldFile = new File( "src/test/resources/moved/firstcfg.cfg" );
+        File newFile = new File( "src/test/resources/watched/firstcfg.cfg" );
+
+        Hashtable<String, Object> props = new Hashtable<>();
+        props.put( "testkey", "testvalue" );
+        props.put( DirectoryWatcher.FILENAME, oldFile.getAbsoluteFile().toURI().toString() );
+
+        Capture<Dictionary<String, Object>> updated = new Capture<>();
+
+        EasyMock.expect(mockBundleContext.getBundle()).andReturn(mockBundle).anyTimes();
+        EasyMock.expect(mockBundle.loadClass(ConfigurationAttribute.class.getName())).andReturn((Class)ConfigurationAttribute.class).anyTimes();
+        EasyMock.expect(mockBundleContext.getProperty((String) EasyMock.anyObject()))
+                .andReturn(null)
+                .anyTimes();
+        EasyMock.expect(mockConfigurationAdmin.listConfigurations((String) EasyMock.anyObject()))
+                .andReturn(null);
+        EasyMock.expect(mockConfigurationAdmin.getConfiguration("firstcfg", "?"))
+                .andReturn(mockConfiguration);
+        EasyMock.expect(mockConfiguration.getPid()).andReturn("firstcfg").anyTimes();
+        EasyMock.expect(mockConfiguration.getProperties()).andReturn(props);
+        EasyMock.expect(mockConfiguration.getAttributes()).andReturn(Collections.emptySet()).times(2);
+        EasyMock.expect(mockConfiguration.updateIfDifferent(EasyMock.capture(updated))).andReturn(true);
+        EasyMock.replay(mockConfiguration, mockConfigurationAdmin, mockBundleContext, mockBundle);
+
+        ConfigInstaller ci = new ConfigInstaller( mockBundleContext, mockConfigurationAdmin, new FileInstall() );
+
+        assertTrue( ci.setConfig( newFile ) );
+
+        EasyMock.verify(mockConfiguration, mockConfigurationAdmin, mockBundleContext);
+        Dictionary<String, Object> loaded = updated.getValue();
+        assertNotNull( loaded );
+        assertEquals( "testvalue", loaded.get( "testkey" ) );
+        assertEquals( ci.toConfigKey( newFile ), loaded.get( DirectoryWatcher.FILENAME ) );
+    }
+
     public void testSetConfigDoesNotLeakReadOnlyOnDuplicateFile() throws Exception
     {
         File canonicalFile = new File( "src/test/resources/watched/firstcfg.cfg" );
