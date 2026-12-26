@@ -90,6 +90,7 @@
                     provides org.osgi.framework.connect.ConnectFrameworkFactory with
                       org.apache.felix.framework.FrameworkFactory;
 
+                    uses java.net.ContentHandlerFactory;
                     uses org.apache.felix.framework.ext.ClassPathExtenderFactory;
                     uses org.osgi.framework.connect.FrameworkUtilHelper;
                     }
@@ -134,6 +135,25 @@
               </Add-opens>
           </instructions>
         </configuration>
+      </plugin>
+      <plugin>
+        <!-- Runs the *IT tests after the package phase, against the jar with its module descriptor -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <version>3.2.2</version>
+        <configuration>
+          <systemPropertyVariables>
+            <framework.jar>${project.build.directory}/${project.build.finalName}.jar</framework.jar>
+          </systemPropertyVariables>
+        </configuration>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
       </plugin>
       <plugin>
           <groupId>org.apache.rat</groupId>
