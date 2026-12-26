@@ -161,6 +161,7 @@
 
                     uses org.apache.felix.framework.ext.ClassPathExtenderFactory;
                     uses org.osgi.framework.connect.FrameworkUtilHelper;
+                    uses java.net.ContentHandlerFactory;
                     }
                 </moduleInfoSource>
                 <mainClass>org.apache.felix.main.Main</mainClass>

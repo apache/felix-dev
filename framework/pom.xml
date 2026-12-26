@@ -92,6 +92,7 @@
 
                     uses org.apache.felix.framework.ext.ClassPathExtenderFactory;
                     uses org.osgi.framework.connect.FrameworkUtilHelper;
+                    uses java.net.ContentHandlerFactory;
                     }
                 </moduleInfoSource>
               </module>
@@ -133,6 +134,25 @@
                   java.base/java.net java.base/sun.net.www.protocol.file java.base/sun.net.www.protocol.ftp java.base/sun.net.www.protocol.http java.base/sun.net.www.protocol.https java.base/sun.net.www.protocol.jar java.base/sun.net.www.protocol.jmod java.base/sun.net.www.protocol.mailto java.base/sun.net.www.protocol.jrt java.base/jdk.internal.loader java.base/java.security
               </Add-opens>
           </instructions>
+        </configuration>
+      </plugin>
+      <!-- The module descriptor is only in the packaged jar, so what depends on it is
+           tested after the package phase. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <systemPropertyVariables>
+            <project.bundle.file>${project.build.directory}/${project.build.finalName}.jar</project.bundle.file>
+          </systemPropertyVariables>
         </configuration>
       </plugin>
       <plugin>
