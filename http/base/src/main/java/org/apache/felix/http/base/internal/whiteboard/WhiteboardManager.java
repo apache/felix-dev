@@ -547,10 +547,17 @@ public final class WhiteboardManager
                 if ( !visible ) {
                     final String filterString = "(" + Constants.SERVICE_ID + "=" + String.valueOf(h.getContextInfo().getServiceId()) + ")";
                     try {
-                        final ServiceReference<?>[] col = info.getServiceReference().getBundle().getBundleContext().getServiceReferences(h.getContextInfo().getServiceType(), filterString);
-                        if ( col !=null && col.length > 0 ) {
-                            visible = true;
+                        // the service can be unregistered or its bundle stopped at any time, both are null then
+                        final Bundle serviceBundle = info.getServiceReference().getBundle();
+                        final BundleContext serviceContext = serviceBundle == null ? null : serviceBundle.getBundleContext();
+                        if ( serviceContext != null ) {
+                            final ServiceReference<?>[] col = serviceContext.getServiceReferences(h.getContextInfo().getServiceType(), filterString);
+                            if ( col !=null && col.length > 0 ) {
+                                visible = true;
+                            }
                         }
+                    } catch ( final IllegalStateException ise ) {
+                        // the bundle was stopped in the meantime, nothing is visible to it
                     } catch ( final InvalidSyntaxException ise ) {
                         // we ignore this and treat it as an invisible service
                     }
