@@ -49,6 +49,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Properties;
@@ -94,7 +95,14 @@ public class Util
         {
             logger.log(Logger.LOG_ERROR, "Unable to load any configuration properties.", DEFAULT_EX);
         }
-        return DEFAULTS;
+        // A copy, because callers compute per framework values into the result:
+        // initializeJPMSEE writes felix.detect.java.version and ExtensionManager
+        // writes the resolved system package lists. Handing out the shared instance
+        // let the first framework created in a JVM stamp its own Java version onto
+        // every framework created afterwards.
+        Properties copy = new Properties();
+        copy.putAll(DEFAULTS);
+        return copy;
     }
 
     private static Properties loadDefaultProperties() throws IOException
@@ -161,11 +169,11 @@ public class Util
 
             if (version.getMajor() < 9)
             {
-                properties.put("felix.detect.java.version", String.format("0.0.0.JavaSE_001_%03d", version.getMinor() > 6 ? version.getMinor() < 8 ? version.getMinor() : 8 : 6));
+                properties.put("felix.detect.java.version", String.format(Locale.ROOT, "0.0.0.JavaSE_001_%03d", version.getMinor() > 6 ? version.getMinor() < 8 ? version.getMinor() : 8 : 6));
             }
             else
             {
-                properties.put("felix.detect.java.version", String.format("0.0.0.JavaSE_%03d", version.getMajor()));
+                properties.put("felix.detect.java.version", String.format(Locale.ROOT, "0.0.0.JavaSE_%03d", version.getMajor()));
             }
         }
         catch (Exception ex)

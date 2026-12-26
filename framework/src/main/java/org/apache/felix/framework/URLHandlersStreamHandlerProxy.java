@@ -28,6 +28,8 @@ import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLStreamHandler;
 
+import org.apache.felix.framework.plurl.PlurlStreamHandlerBase;
+
 import org.apache.felix.framework.util.SecureAction;
 import org.osgi.service.url.URLStreamHandlerService;
 import org.osgi.service.url.URLStreamHandlerSetter;
@@ -54,7 +56,7 @@ import org.osgi.service.url.URLStreamHandlerSetter;
  * stream handler service at any given time.
  * </p>
 **/
-public class URLHandlersStreamHandlerProxy extends URLStreamHandler
+public class URLHandlersStreamHandlerProxy extends PlurlStreamHandlerBase
     implements URLStreamHandlerSetter, InvocationHandler
 {
     private static final Class<?>[] URL_PROXY_CLASS;
@@ -140,7 +142,7 @@ public class URLHandlersStreamHandlerProxy extends URLStreamHandler
     // URLStreamHandler interface methods.
     //
     @Override
-	protected boolean equals(URL url1, URL url2)
+	public boolean equals(URL url1, URL url2)
     {
         Object svc = getStreamHandlerService();
         if (svc == null)
@@ -163,7 +165,7 @@ public class URLHandlersStreamHandlerProxy extends URLStreamHandler
     }
 
     @Override
-	protected int getDefaultPort()
+	public int getDefaultPort()
     {
         Object svc = getStreamHandlerService();
         if (svc == null)
@@ -185,7 +187,7 @@ public class URLHandlersStreamHandlerProxy extends URLStreamHandler
     }
 
     @Override
-	protected InetAddress getHostAddress(URL url)
+	public InetAddress getHostAddress(URL url)
     {
         Object svc = getStreamHandlerService();
         if (svc == null)
@@ -208,7 +210,7 @@ public class URLHandlersStreamHandlerProxy extends URLStreamHandler
     }
 
     @Override
-	protected int hashCode(URL url)
+	public int hashCode(URL url)
     {
         Object svc = getStreamHandlerService();
         if (svc == null)
@@ -231,7 +233,7 @@ public class URLHandlersStreamHandlerProxy extends URLStreamHandler
     }
 
     @Override
-	protected boolean hostsEqual(URL url1, URL url2)
+	public boolean hostsEqual(URL url1, URL url2)
     {
         Object svc = getStreamHandlerService();
         if (svc == null)
@@ -254,7 +256,7 @@ public class URLHandlersStreamHandlerProxy extends URLStreamHandler
     }
 
     @Override
-	protected URLConnection openConnection(URL url) throws IOException
+	public URLConnection openConnection(URL url) throws IOException
     {
         Object svc = getStreamHandlerService();
         if (svc == null)
@@ -292,6 +294,7 @@ public class URLHandlersStreamHandlerProxy extends URLStreamHandler
                 }
                 catch (Exception ex)
                 {
+                    rethrowIOException(ex);
                     throw new IOException(ex.getMessage());
                 }
             }
@@ -303,12 +306,13 @@ public class URLHandlersStreamHandlerProxy extends URLStreamHandler
         }
         catch (Exception ex)
         {
+            rethrowIOException(ex);
             throw new IllegalStateException("Stream handler unavailable due to: " + ex.getMessage(), ex);
         }
     }
 
     @Override
-	protected URLConnection openConnection(URL url, java.net.Proxy proxy) throws IOException
+	public URLConnection openConnection(URL url, java.net.Proxy proxy) throws IOException
     {
         Object svc = getStreamHandlerService();
         if (svc == null)
@@ -335,10 +339,7 @@ public class URLHandlersStreamHandlerProxy extends URLStreamHandler
             }
             catch (Exception e)
             {
-                if (e instanceof IOException)
-                {
-                    throw (IOException) e;
-                }
+                rethrowIOException(e);
                 throw new IOException(e.getMessage(), e);
             }
         }
@@ -348,11 +349,29 @@ public class URLHandlersStreamHandlerProxy extends URLStreamHandler
         }
         catch (Exception ex)
         {
-            if (ex instanceof IOException)
-            {
-                throw (IOException) ex;
-            }
+            rethrowIOException(ex);
             throw new IllegalStateException("Stream handler unavailable due to: " + ex.getMessage(), ex);
+        }
+    }
+
+    /**
+     * Rethrows the given exception if it is an {@link IOException}, or the {@link IOException}
+     * thrown by a stream handler method invoked through reflection, which is wrapped in an
+     * {@link InvocationTargetException}, so that callers get the same exception as with a
+     * direct invocation of the handler.
+     *
+     * @param ex the exception caught while invoking a stream handler method
+     * @throws IOException the exception itself or the cause of the invocation exception
+     */
+    private static void rethrowIOException(Exception ex) throws IOException
+    {
+        if (ex instanceof IOException)
+        {
+            throw (IOException) ex;
+        }
+        if ((ex instanceof InvocationTargetException) && (ex.getCause() instanceof IOException))
+        {
+            throw (IOException) ex.getCause();
         }
     }
 
@@ -431,7 +450,7 @@ public class URLHandlersStreamHandlerProxy extends URLStreamHandler
     }
 
     @Override
-	protected boolean sameFile(URL url1, URL url2)
+	public boolean sameFile(URL url1, URL url2)
     {
         Object svc = getStreamHandlerService();
         if (svc == null)
@@ -471,7 +490,7 @@ public class URLHandlersStreamHandlerProxy extends URLStreamHandler
     }
 
     @Override
-	protected String toExternalForm(URL url)
+	public String toExternalForm(URL url)
     {
         return toExternalForm(url, getStreamHandlerService());
     }
@@ -629,18 +648,28 @@ public class URLHandlersStreamHandlerProxy extends URLStreamHandler
         throws Throwable
     {
         Class<?>[] types = method.getParameterTypes();
-        if (m_service == null)
+        try
         {
-            return m_action.invoke(m_action.getMethod(this.getClass(), method.getName(), types), this, params);
+            if (m_service == null)
+            {
+                return m_action.invoke(m_action.getMethod(this.getClass(), method.getName(), types), this, params);
+            }
+            if ("parseURL".equals(method.getName()))
+            {
+                ClassLoader loader = m_action.getClassLoader(m_service.getClass());
+                types[0] = loader.loadClass(URLStreamHandlerSetter.class.getName());
+                params[0] = m_action.createProxy(loader, new Class[]{types[0]}, 
+                        (URLHandlersStreamHandlerProxy) params[0]);
+            }
+            return m_action.invokeDirect(m_action.getDeclaredMethod(m_service.getClass(),
+                method.getName(), types), m_service, params);
         }
-        if ("parseURL".equals(method.getName()))
+        catch (InvocationTargetException ex)
         {
-            ClassLoader loader = m_action.getClassLoader(m_service.getClass());
-            types[0] = loader.loadClass(URLStreamHandlerSetter.class.getName());
-            params[0] = m_action.createProxy(loader, new Class[]{types[0]}, 
-                    (URLHandlersStreamHandlerProxy) params[0]);
+            // Throw what the invoked method threw, as a direct call would, so that the dynamic
+            // proxy propagates a declared exception, such as the IOException of openConnection,
+            // instead of wrapping it in an UndeclaredThrowableException (FELIX-6861).
+            throw ex.getTargetException();
         }
-        return m_action.invokeDirect(m_action.getDeclaredMethod(m_service.getClass(),
-            method.getName(), types), m_service, params);
     }
 }

@@ -65,6 +65,7 @@ public final class RequestDispatcherImpl implements RequestDispatcher
             response.resetBuffer();
         }
 
+        boolean success = false;
         try
         {
             MultipartConfig multipartConfig = this.resolution.handler.getMultipartConfig();
@@ -82,20 +83,22 @@ public final class RequestDispatcherImpl implements RequestDispatcher
 						this.requestInfo,
 						DispatcherType.FORWARD,
 						this.resolution.handler.getServletInfo().isAsyncSupported(),
-						multipartConfig,
-						this.resolution.handler.getMultipartSecurityContext());
+						multipartConfig);
 			}
             final String requestURI = UriUtils.concat(this.requestInfo.servletPath, this.requestInfo.pathInfo);
             final FilterHandler[] filterHandlers = this.resolution.handlerRegistry.getFilterHandlers(this.resolution.handler, DispatcherType.FORWARD, requestURI);
 
             final FilterChain filterChain = new InvocationChain(resolution.handler, filterHandlers);
             filterChain.doFilter( req, response);
+            success = true;
         }
         finally
         {
             // After a forward has taken place, the results should be committed,
             // see section 9.4 of Servlet 3.0 spec...
-            if (!request.isAsyncStarted())
+            // If the forward failed, the response is left as it is, so that the
+            // caller can still report the error or abort an incomplete response
+            if (success && !request.isAsyncStarted())
             {
                 response.flushBuffer();
                 try {
@@ -129,8 +132,7 @@ public final class RequestDispatcherImpl implements RequestDispatcher
 					this.requestInfo,
 					DispatcherType.INCLUDE,
 					this.resolution.handler.getServletInfo().isAsyncSupported(),
-					multipartConfig,
-					this.resolution.handler.getMultipartSecurityContext());
+					multipartConfig);
 
 		}
 

@@ -1,3 +1,36 @@
+Release Notes - Felix - Dependency Manager 5.0.2
+===============================================
+
+** List of bundles being part of the release:
+    * org.apache.felix.dependencymanager; version=5.0.2
+
+   The other bundles are not part of this release, they are still released as
+   org.apache.felix.dependencymanager.shell 5.0.0, org.apache.felix.dependencymanager.runtime 5.0.0,
+   org.apache.felix.dependencymanager.annotation 6.0.0 and org.apache.felix.dependencymanager.lambda 2.0.0.
+
+** Bug
+   * [FELIX-6874] - Dependency Manager: intermittent NPE in ServiceRegistryCacheManager when bundles are started concurrently
+   * [FELIX-6880] - DM filter index sorts the shared objectClass array of a service registration in place
+
+Release Notes - Felix - Dependency Manager 5.0.0
+================================================
+
+** List of bundles being part of the release:
+    * org.apache.felix.dependencymanager; version=5.0.0
+    * org.apache.felix.dependencymanager.shell; version=5.0.0
+    * org.apache.felix.dependencymanager.runtime; version=5.0.0
+    * org.apache.felix.dependencymanager.annotation; version=6.0.0
+    * org.apache.felix.dependencymanager.lambda; version=2.0.0
+
+** Improvement
+   * [FELIX-6872] - Support current JDKs (up to Java 25) and build the Dependency Manager with Maven
+
+   The minimum Java version is now 11, which is why the bundles get a new major version.
+   The exported packages are unchanged compared with the previous release.
+   The bundles are still compiled against OSGi R6, so their imports have not changed.
+   The Gradle build has been replaced by a Maven build, and each bundle now has its own version and tag.
+   The deprecated use of AccessController in the service tracker and in the runtime has been removed.
+
 Release Notes - Felix - Version org.apache.felix.dependencymanager-r16
 ======================================================================
 

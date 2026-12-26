@@ -137,7 +137,7 @@ public final class Dispatcher
 		        final ExtServletContext servletContext = pr.handler.getContext();
 		        final RequestInfo requestInfo = new RequestInfo(pr.servletPath, pr.pathInfo, null, req.getRequestURI(),
 		                pr.handler.getName(), pr.matchedPattern, pr.matchValue, pr.match, false);
-		        
+
 		        MultipartConfig multipartConfig = pr.handler.getMultipartConfig();
 		        HttpServletRequest wrappedRequest;
 		        if(multipartConfig==null){
@@ -145,15 +145,14 @@ public final class Dispatcher
 		        			servletContext,
 		        			requestInfo,
 		        			null,
-		        			pr.handler.getServletInfo().isAsyncSupported());		        	
+		        			pr.handler.getServletInfo().isAsyncSupported());
 		        }else {
 		        	wrappedRequest = new ServletRequestMultipartWrapper(req,
 		        			servletContext,
 		        			requestInfo,
 		        			null,
 		        			pr.handler.getServletInfo().isAsyncSupported(),
-		        			multipartConfig,
-		        			pr.handler.getMultipartSecurityContext());
+		        			multipartConfig);
 				}
 		        final FilterHandler[] filterHandlers = handlerRegistry.getFilters(pr, req.getDispatcherType(), pr.requestURI);
 
@@ -167,19 +166,25 @@ public final class Dispatcher
 		            filterChain.doFilter(wrappedRequest, wrappedResponse);
 
 		        }
-		        catch ( Exception e)
+		        catch ( final Exception ex)
 		        {
-                    if ( e instanceof ServletExceptionWrapper ) {
-                        e = ((ServletExceptionWrapper)e).getException();
-                    }
-		            SystemLogger.LOGGER.error("Exception while processing request to " + requestURI, e);
-		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION, e);
-		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION_TYPE, e.getClass().getName());
-
-                    if ( !wrappedResponse.isCommitted() )
+                    if ( wrappedResponse.isCommitted() )
                     {
-                        wrappedResponse.sendError(500);
+                        // The status and part of the body have already been sent, so the error
+                        // cannot be reported to the client anymore. Let the exception reach the
+                        // container: it aborts the response instead of completing it normally,
+                        // which tells the client that the response is incomplete. The container
+                        // also logs the exception.
+                        throw ex;
                     }
+                    final Exception unwrapped = ex instanceof ServletExceptionWrapper
+                            ? ((ServletExceptionWrapper)ex).getException()
+                            : ex;
+		            SystemLogger.LOGGER.error("Exception while processing request to " + requestURI, unwrapped);
+		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION, unwrapped);
+		            req.setAttribute(RequestDispatcher.ERROR_EXCEPTION_TYPE, unwrapped.getClass());
+
+                    wrappedResponse.sendError(500);
 		        }
 		        finally
 		        {
