@@ -221,6 +221,30 @@
     <scope>provided</scope>
   </dependency>
   <dependency>
+    <groupId>org.apache.maven</groupId>
+    <artifactId>maven-settings</artifactId>
+    <version>3.8.1</version>
+    <scope>provided</scope>
+  </dependency>
+  <dependency>
+    <groupId>org.apache.maven</groupId>
+    <artifactId>maven-settings-builder</artifactId>
+    <version>3.8.1</version>
+    <scope>provided</scope>
+  </dependency>
+  <dependency>
+    <groupId>org.apache.maven.wagon</groupId>
+    <artifactId>wagon-provider-api</artifactId>
+    <version>3.5.3</version>
+    <scope>provided</scope>
+  </dependency>
+  <dependency>
+    <groupId>org.apache.maven.wagon</groupId>
+    <artifactId>wagon-file</artifactId>
+    <version>3.5.3</version>
+    <scope>test</scope>
+  </dependency>
+  <dependency>
     <groupId>org.apache.maven.reporting</groupId>
     <artifactId>maven-reporting-api</artifactId>
     <version>4.0.0</version>
