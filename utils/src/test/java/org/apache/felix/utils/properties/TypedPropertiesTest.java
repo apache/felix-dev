@@ -172,4 +172,37 @@ public class TypedPropertiesTest extends TestCase {
         assertEquals("key = \"s 1\"" + LINE_SEPARATOR, sw.toString());
     }
 
+    public void testReadUnquotedStringInParentheses() throws IOException
+    {
+        TypedProperties properties = new TypedProperties();
+        properties.load(new StringReader("key = (foo=bar)" + LINE_SEPARATOR));
+        assertEquals("(foo=bar)", properties.get("key"));
+    }
+
+    public void testReadUnquotedStringInSquareBrackets() throws IOException
+    {
+        TypedProperties properties = new TypedProperties();
+        properties.load(new StringReader("key = [foo=bar]" + LINE_SEPARATOR));
+        assertEquals("[foo=bar]", properties.get("key"));
+    }
+
+    public void testReadEmptyList() throws IOException
+    {
+        TypedProperties properties = new TypedProperties();
+        properties.load(new StringReader("key = ()" + LINE_SEPARATOR));
+        assertEquals(new ArrayList<String>(), properties.get("key"));
+    }
+
+    public void testReadListFromVariable() throws IOException
+    {
+        TypedProperties properties = new TypedProperties(new TypedProperties.SubstitutionCallback() {
+            @Override
+            public String getValue(String name, String key, String value) {
+                return "\"foo\",\"bar\"";
+            }
+        });
+        properties.load(new StringReader("key = (${items})" + LINE_SEPARATOR));
+        assertEquals(Arrays.asList("foo", "bar"), properties.get("key"));
+    }
+
 }
