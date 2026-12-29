@@ -20,30 +20,42 @@ package org.apache.felix.webconsole.internal.servlet;
 
 
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.util.Locale;
+
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
 /**
  * The <code>Password</code> class encapsulates encoding and decoding
  * operations on plain text and hashed passwords.
  * <p>
  * Encoded hashed passwords are strings of the form
- * <code>{hashAlgorithm}base64-encoded-password-hash</code> where
- * <i>hashAlgorithm</i> is the name of the hash algorithm used to hash
- * the password and <i>password</i> is the password
- * hashed with the indicated hash algorithm.
+ * <code>{hashAlgorithm}salt-iterations-base64-encoded-password-hash</code>
+ * where <i>hashAlgorithm</i> is the name of the hash algorithm used to hash
+ * the password. This is PBKDF2 for new passwords. Older versions used a message
+ * digest like <code>{sha-256}</code>, also without salt and iterations.
  */
 class Password {
 
-    // the default hash algorithm (part of the Java Platform since 1.4)
-    private static final String DEFAULT_HASH_ALGO = "SHA-256";
+    // the default hash algorithm (part of the Java Platform since 1.8)
+    private static final String DEFAULT_HASH_ALGO = "PBKDF2WithHmacSHA256";
+
+    // algorithms with this prefix are key derivation functions
+    private static final String PBKDF2_PREFIX = "pbkdf2";
+
+    // length of a hash of a key derivation function in bits
+    private static final int PBKDF2_HASH_SIZE = 256;
     
     private static final char DELIMITER = '-';
     
     private static final int NO_ITERATIONS = 1;
     
-    private static final int DEFAULT_ITERATIONS = 1000;
+    private static final int DEFAULT_ITERATIONS = 600000;
     
     public static final int DEFAULT_SALT_SIZE = 8;
 
@@ -53,6 +65,13 @@ class Password {
 
     // the hashed or plain password
     private final String password;
+
+    // random value for lastMatch
+    private final byte[] lastMatchSalt = new byte[32];
+
+    // digest of the last password that matched. Checking the hash is slow, and
+    // with basic authentication the password is sent with every request
+    private volatile byte[] lastMatch;
 
     /**
      * Returns {@code true} if the given {@code textPassword} is hashed
@@ -82,6 +101,7 @@ class Password {
     Password( final String textPassword ) {
         this.hashAlgo = getPasswordHashAlgorithm( textPassword );
         this.password = getPassword(textPassword);
+        new SecureRandom().nextBytes( this.lastMatchSalt );
     }
 
     /**
@@ -96,6 +116,11 @@ class Password {
      */
     boolean matches( final byte[] toCompare ) {
         if (this.hashAlgo != null)  {
+            final byte[] digest = digest( toCompare );
+            final byte[] last = this.lastMatch;
+            if ( last != null && MessageDigest.isEqual( last, digest ) ) {
+                return true;
+            }
             int startPos = 0;
             String salt = extractSalt(this.password, startPos);
             int iterations = NO_ITERATIONS;
@@ -106,13 +131,27 @@ class Password {
             }
             String hash = hashPassword(this.hashAlgo, iterations, salt, new String(toCompare));
             final StringBuilder buf = new StringBuilder();
-            return compareSecure(buf.append("{").append(this.hashAlgo).append("}").append(password).toString(), hash);
+            final boolean matches = compareSecure(buf.append("{").append(this.hashAlgo).append("}").append(password).toString(), hash);
+            if ( matches ) {
+                this.lastMatch = digest;
+            }
+            return matches;
         } else {
             return compareSecure(password, new String(toCompare));
         }
         
     }
     
+    private byte[] digest( final byte[] toCompare ) {
+        try {
+            final MessageDigest md = MessageDigest.getInstance( "SHA-256" );
+            md.update( this.lastMatchSalt );
+            return md.digest( toCompare );
+        } catch ( final NoSuchAlgorithmException e ) {
+            throw new IllegalStateException( "Cannot hash the password: " + e );
+        }
+    }
+
     private static String hashPassword( final String hashAlgorithm, final int iterations, final  String salt, final String password ) {
         
         final StringBuilder buf = new StringBuilder();
@@ -166,6 +205,9 @@ class Password {
     }
 
     private static byte[] hashPassword( final String pwd, final String salt, final int iterations, final String hashAlg ) {
+        if ( hashAlg.toLowerCase( Locale.ROOT ).startsWith( PBKDF2_PREFIX ) ) {
+            return deriveKey( pwd, salt, iterations, hashAlg );
+        }
         try {
             final StringBuilder data = new StringBuilder();
             if (salt != null) {
@@ -184,6 +226,18 @@ class Password {
         }
     }
     
+    private static byte[] deriveKey( final String pwd, final String salt, final int iterations, final String algorithm ) {
+        final byte[] saltBytes = ( salt == null ? "" : salt ).getBytes( StandardCharsets.UTF_8 );
+        final PBEKeySpec spec = new PBEKeySpec( pwd.toCharArray(), saltBytes, iterations, PBKDF2_HASH_SIZE );
+        try {
+            return SecretKeyFactory.getInstance( algorithm ).generateSecret( spec ).getEncoded();
+        } catch ( final GeneralSecurityException e ) {
+            throw new IllegalStateException( "Cannot hash the password: " + e );
+        } finally {
+            spec.clearPassword();
+        }
+    }
+
     private static boolean compareSecure( final String a, final String b ) {
         int len = a.length();
         if (len != b.length()) {
