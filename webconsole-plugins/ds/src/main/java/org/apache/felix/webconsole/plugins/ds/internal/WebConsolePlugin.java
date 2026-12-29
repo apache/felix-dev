@@ -405,14 +405,7 @@ public class WebConsolePlugin extends AbstractServlet implements Closeable {
     private void listProperties(JSONWriter jw, ComponentDescriptionDTO desc, ComponentConfigurationDTO component) 
     throws IOException {
         Map<String, Object> props = component != null ? component.properties : desc.properties;
-
-        // Is this the right way to get bundle and configuration PID?
-        Bundle bundle = this.bundleContext.getBundle(0).getBundleContext().getBundle(desc.bundle.id);
-        String[] configurationPids = desc.configurationPid;
-
-        final ConfigurationSupport localSupport = this.support;
-        Collection<String> passwordPropertyIds = localSupport != null ?
-                localSupport.getPasswordAttributeDefinitionIds(bundle, configurationPids) : Collections.emptyList();
+        Collection<String> passwordPropertyIds = getPasswordPropertyIds(desc);
 
         if (props != null) {
             jw.object();
@@ -430,13 +423,7 @@ public class WebConsolePlugin extends AbstractServlet implements Closeable {
                 if (passwordPropertyIds.contains(key)) {
                     b.append("********");
                 } else {
-                    Object prop = props.get(key);
-                    if (prop != null && prop.getClass().isArray()) {
-                        prop = Arrays.toString((Object[]) prop);
-                    } else {
-                        prop = Objects.toString(prop, "n/a");
-                    }
-                    b.append(prop);
+                    b.append(toText(props.get(key)));
                 }
 
                 jw.value(b.toString());
@@ -459,13 +446,7 @@ public class WebConsolePlugin extends AbstractServlet implements Closeable {
                 if (passwordPropertyIds.contains(key)) {
                     b.append("********");
                 } else {
-                    Object prop = props.get(key);
-                    if (prop != null && prop.getClass().isArray()) {
-                        prop = Arrays.toString((Object[]) prop);
-                    } else {
-                        prop = Objects.toString(prop, "n/a");
-                    }
-                    b.append(prop);
+                    b.append(toText(desc.factoryProperties.get(key)));
                 }
 
                 jw.value(b.toString());
@@ -473,6 +454,26 @@ public class WebConsolePlugin extends AbstractServlet implements Closeable {
             jw.endArray();
             jw.endObject();
         }
+    }
+
+    /** Names of the properties which the metatype of the component declares as passwords */
+    Collection<String> getPasswordPropertyIds(final ComponentDescriptionDTO desc) {
+        // Is this the right way to get bundle and configuration PID?
+        Bundle bundle = this.bundleContext.getBundle(0).getBundleContext().getBundle(desc.bundle.id);
+        String[] configurationPids = desc.configurationPid;
+
+        final ConfigurationSupport localSupport = this.support;
+        return localSupport != null ?
+                localSupport.getPasswordAttributeDefinitionIds(bundle, configurationPids) : Collections.emptyList();
+    }
+
+    /** The value of a property, also an array of a primitive type */
+    static String toText(final Object value) {
+        if (value != null && value.getClass().isArray()) {
+            final String text = Arrays.deepToString(new Object[] { value });
+            return text.substring(1, text.length() - 1);
+        }
+        return Objects.toString(value, "n/a");
     }
 
     private void keyVal(JSONWriter jw, String key, Object value) throws IOException {
