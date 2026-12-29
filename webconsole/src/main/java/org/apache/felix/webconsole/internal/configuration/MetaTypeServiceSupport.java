@@ -18,7 +18,9 @@ package org.apache.felix.webconsole.internal.configuration;
 
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
@@ -178,6 +180,26 @@ class MetaTypeServiceSupport extends MetaTypeSupport {
             }
         }
         return null;
+    }
+
+
+    /**
+     * Returns the IDs of the attributes which are declared as passwords.
+     *
+     * @param ocd The object class definition, may be {@code null}
+     * @return The IDs, empty if there are none
+     */
+    static Set<String> getPasswordIds( final ObjectClassDefinition ocd ) {
+        final Set<String> ids = new HashSet<>();
+        final AttributeDefinition[] ad = ocd == null ? null : ocd.getAttributeDefinitions( ObjectClassDefinition.ALL );
+        if ( ad != null ) {
+            for ( final AttributeDefinition def : ad ) {
+                if ( def.getType() == AttributeDefinition.PASSWORD ) {
+                    ids.add( def.getID() );
+                }
+            }
+        }
+        return ids;
     }
 
 

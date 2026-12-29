@@ -22,10 +22,12 @@ import java.io.PrintWriter;
 import java.text.MessageFormat;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Set;
 
 import org.apache.felix.inventory.Format;
 import org.apache.felix.webconsole.internal.AbstractConfigurationPrinter;
 import org.apache.felix.webconsole.internal.Util;
+import org.apache.felix.webconsole.internal.configuration.ServicePasswords;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.Constants;
 import org.osgi.framework.InvalidSyntaxException;
@@ -65,6 +67,7 @@ public class ServicesConfigurationPrinter extends AbstractConfigurationPrinter {
             try {
                 final Bundle bundle = refs[i].getBundle();
                 final Bundle[] usingBundles = refs[i].getUsingBundles();
+                final Set<String> passwords = ServicePasswords.getPropertyNames(getBundleContext(), refs[i]);
 
                 pw.println();
                 pw.println(INFO.format(params(refs[i], data)));
@@ -82,7 +85,7 @@ public class ServicesConfigurationPrinter extends AbstractConfigurationPrinter {
                     pw.print("    ");
                     pw.print(key);
                     pw.print(": ");
-                    pw.println(ServicesServlet.propertyAsString(refs[i], key));
+                    pw.println(passwords.contains(key) ? "********" : ServicesServlet.propertyAsString(refs[i], key));
                 }
 
                 // using bundles

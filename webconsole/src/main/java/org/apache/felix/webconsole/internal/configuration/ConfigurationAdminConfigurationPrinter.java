@@ -33,8 +33,6 @@ import org.apache.felix.webconsole.internal.misc.ConfigurationRender;
 import org.osgi.framework.ServiceReference;
 import org.osgi.service.cm.Configuration;
 import org.osgi.service.cm.ConfigurationAdmin;
-import org.osgi.service.metatype.AttributeDefinition;
-import org.osgi.service.metatype.ObjectClassDefinition;
 
 /**
  * ConfigurationAdminConfigurationPrinter uses the {@link ConfigurationAdmin} service
@@ -125,19 +123,7 @@ public class ConfigurationAdminConfigurationPrinter extends AbstractConfiguratio
         if (props != null) {
             final Set<String> obfuscateProperties = new HashSet<>();
             if ( metatypeSupport != null ) {
-                if ( config != null ) {
-                    final ObjectClassDefinition ocd = metatypeSupport.getObjectClassDefinition( config, null );
-                    if ( ocd != null ) {
-                        final AttributeDefinition[] ad = ocd.getAttributeDefinitions( ObjectClassDefinition.ALL );
-                        if ( ad != null ) {
-                            for(final AttributeDefinition def : ad) {
-                               if ( def.getType() == AttributeDefinition.PASSWORD ) {
-                                   obfuscateProperties.add(def.getID());
-                               }
-                            }
-                        }
-                    }
-                }
+                obfuscateProperties.addAll(MetaTypeServiceSupport.getPasswordIds(metatypeSupport.getObjectClassDefinition( config, null )));
             }
 
             final SortedSet<String> keys = new TreeSet<>();
