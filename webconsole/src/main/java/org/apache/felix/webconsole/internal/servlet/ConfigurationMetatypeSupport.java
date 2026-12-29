@@ -111,6 +111,13 @@ class ConfigurationMetatypeSupport extends ConfigurationSupport implements MetaT
         adList.add( new AttributeDefinitionImpl( propKey, getString( rb, "metadata." + propKey + ".name", propKey ),
                 getString( rb, "metadata." + propKey + ".description", propKey ), OsgiManager.DEFAULT_ENABLE_SECRET_HEURISTIC ) );
 
+        // allowed origins is a list
+        final String originsKey = OsgiManager.PROP_ALLOWED_ORIGINS;
+        adList.add( new AttributeDefinitionImpl( originsKey, getString( rb, "metadata." + originsKey + ".name", originsKey ),
+                getString( rb, "metadata." + originsKey + ".description", originsKey ),
+                AttributeDefinition.STRING, ConfigurationUtil.getStringArrayProperty( defaultConfig, originsKey ),
+                Integer.MAX_VALUE, null, null ) );
+
         // list plugins - requires localized plugin titles
         final TreeMap<String, String> namesByClassName = new TreeMap<>();
         final String[] defaultPluginsClasses = PluginHolder.PLUGIN_MAP;
