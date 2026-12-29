@@ -25,10 +25,12 @@ import java.io.StringWriter;
 import java.io.Writer;
 import java.lang.reflect.Array;
 import java.util.Locale;
+import java.util.Set;
 
 import org.apache.felix.utils.json.JSONWriter;
 import org.apache.felix.webconsole.bundleinfo.BundleInfoProvider;
 import org.apache.felix.webconsole.internal.Util;
+import org.apache.felix.webconsole.internal.configuration.ServicePasswords;
 import org.apache.felix.webconsole.internal.servlet.AbstractOsgiManagerPlugin;
 import org.apache.felix.webconsole.servlet.RequestVariableResolver;
 import org.apache.felix.webconsole.servlet.ServletConstants;
@@ -291,6 +293,7 @@ public class ServicesServlet extends AbstractOsgiManagerPlugin
     private void serviceDetails( JSONWriter jw, ServiceReference<?> service ) throws IOException
     {
         String[] keys = service.getPropertyKeys();
+        final Set<String> passwords = ServicePasswords.getPropertyNames( this.getBundleContext(), service );
 
         jw.key( "props" );
         jw.array();
@@ -312,7 +315,7 @@ public class ServicesServlet extends AbstractOsgiManagerPlugin
             }
             else if ( !Constants.OBJECTCLASS.equals( key ) && !Constants.SERVICE_ID.equals( key ) )
             {
-                keyVal(jw, key, service.getProperty( key ));
+                keyVal(jw, key, passwords.contains( key ) ? "********" : service.getProperty( key ));
             }
 
         }
