@@ -21,12 +21,10 @@ package org.apache.felix.webconsole.plugins.ds.internal;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
@@ -133,7 +131,7 @@ class ComponentConfigurationPrinter implements InventoryPrinter
 
     private static final String SEP = "----------------------------------------------------------------------";
 
-    private static final void printComponentsText(final PrintWriter pw,
+    private final void printComponentsText(final PrintWriter pw,
             final List<ComponentDescriptionDTO> disabled,
             final List<ComponentDescriptionDTO> noConfig,
             final List<ComponentConfigurationDTO> configurations)
@@ -186,7 +184,7 @@ class ComponentConfigurationPrinter implements InventoryPrinter
         }
     }
 
-    private static final void component(PrintWriter pw, final ComponentConfigurationDTO cfg)
+    private final void component(PrintWriter pw, final ComponentConfigurationDTO cfg)
     {
 
         pw.print(cfg.id);
@@ -216,7 +214,7 @@ class ComponentConfigurationPrinter implements InventoryPrinter
         pw.println();
     }
 
-    private static final void disabledComponent(PrintWriter pw, final ComponentDescriptionDTO description)
+    private final void disabledComponent(PrintWriter pw, final ComponentDescriptionDTO description)
     {
 
         pw.println(description.name);
@@ -332,23 +330,20 @@ class ComponentConfigurationPrinter implements InventoryPrinter
         }
     }
 
-    private static final void listProperties(PrintWriter pw,
+    private final void listProperties(PrintWriter pw,
             final ComponentDescriptionDTO description,
             final ComponentConfigurationDTO cfg)
     {
         Map<String, Object> props = cfg == null ? description.properties : cfg.properties;
+        Collection<String> passwordPropertyIds = plugin.getPasswordPropertyIds(description);
         if (props != null)
         {
 
             pw.println("  Properties=");
             TreeSet<String> keys = new TreeSet<>(props.keySet());
             for(final String key : keys) {
-                Object value = props.get(key);
-                if (value != null && value.getClass().isArray()) {
-                    value = Arrays.toString((Object[]) value);
-                } else {
-                    value = Objects.toString(value, "n/a");
-                }
+                final String value = passwordPropertyIds.contains(key) ? "********"
+                        : WebConsolePlugin.toText(props.get(key));
                 pw.println("    " + key + "=" + value);
             }
         }
@@ -356,12 +351,8 @@ class ComponentConfigurationPrinter implements InventoryPrinter
             pw.println("  FactoryProperties=");
             TreeSet<String> keys = new TreeSet<>(description.factoryProperties.keySet());
             for(final String key : keys) {
-                Object value = props.get(key);
-                if (value != null && value.getClass().isArray()) {
-                    value = Arrays.toString((Object[]) value);
-                } else {
-                    value = Objects.toString(value, "n/a");
-                }
+                final String value = passwordPropertyIds.contains(key) ? "********"
+                        : WebConsolePlugin.toText(description.factoryProperties.get(key));
                 pw.println("    " + key + "=" + value);
             }
         }
