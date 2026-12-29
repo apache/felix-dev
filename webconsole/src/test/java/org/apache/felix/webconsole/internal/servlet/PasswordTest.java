@@ -49,6 +49,24 @@ public class PasswordTest {
         String pwd1 = Password.hashPassword("admin");
         String pwd2 = Password.hashPassword("admin");
         Assert.assertFalse(pwd1.equals(pwd2));
+        Assert.assertTrue(pwd1, pwd1.matches("\\{pbkdf2withhmacsha256\\}[0-9a-f]{16}-600000-[A-Za-z0-9+/]{43}="));
+
+        password = new Password(pwd1);
+        // the second time the result comes from the last match
+        for (int i = 0; i < 2; i++) {
+            Assert.assertTrue(password.matches("admin".getBytes()));
+            Assert.assertFalse(password.matches("Admin".getBytes()));
+            Assert.assertFalse(password.matches("".getBytes()));
+        }
+    }
+
+    @Test
+    public void test_matches_pbkdf2() {
+        // RFC 7914, section 11
+        password = new Password("{pbkdf2withhmacsha256}NaCl-80000-"
+                + "TdzY9guYviGDDO5e8icB+WQaRBjQTAQUrv8Ih2s0q1Y=");
+        Assert.assertTrue(password.matches("Password".getBytes()));
+        Assert.assertFalse(password.matches("password".getBytes()));
     }
 
 }
